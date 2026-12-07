@@ -4,7 +4,8 @@ import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.common.model.LongInteger;
 import com.modules.common.model.OptionInProduct;
 import com.modules.common.model.enums.TypeEntity;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.Writer;
@@ -17,17 +18,13 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
-import javax.crypto.Cipher;
-import javax.crypto.spec.SecretKeySpec;
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.security.Key;
 import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -277,13 +274,6 @@ public class Utilities {
         return true;
     }
 
-    public byte[] encrypt(String input, String password) throws Exception {
-        Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
-        Key key = new SecretKeySpec(password.getBytes(StandardCharsets.UTF_8), "AES");
-        cipher.init(Cipher.ENCRYPT_MODE, key);
-        return cipher.doFinal(input.getBytes(StandardCharsets.UTF_8));
-    }
-
     public boolean createDirectoryIfNotExists(String path) {
         File file2 = new File(path);
         if (file2.exists())
@@ -427,7 +417,7 @@ public class Utilities {
         // Nessuna variante = richiesta non valida (400), invece di un NullPointerException (500)
         if (optionsJsonList == null || optionsJsonList.isEmpty()) return null;
         List<OptionInProduct> optionList = new ArrayList<>();
-        ObjectMapper objectMapper = new ObjectMapper();
+        ObjectMapper objectMapper = LegacyJson.newMapper();
         try {
             for (String optionJson : optionsJsonList) {
                 optionJson = optionJson.replaceAll(";", ",");
@@ -435,7 +425,7 @@ public class Utilities {
                 optionList.add(option);
             }
             return optionList;
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             return null;
         }
     }

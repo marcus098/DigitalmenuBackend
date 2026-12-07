@@ -1,8 +1,10 @@
 package com.modules.mainapp.payment.sumup;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriUtils;
@@ -31,7 +33,7 @@ public class SumUpGateway {
 
     private final String baseUrl;
     private final HttpClient http;
-    private final ObjectMapper json = new ObjectMapper();
+    private final ObjectMapper json = LegacyJson.newMapper();
 
     public SumUpGateway(@Value("${sumup.api-base-url:https://api.sumup.com}") String baseUrl) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
@@ -52,7 +54,7 @@ public class SumUpGateway {
     public String fetchMerchantCode(String apiKey) throws SumUpException {
         JsonNode me = send(apiKey, "GET", "/v0.1/me", null);
         JsonNode code = me.path("merchant_profile").path("merchant_code");
-        return code.isTextual() && !code.asText().isBlank() ? code.asText() : null;
+        return code.isString() && !code.asString().isBlank() ? code.asString() : null;
     }
 
     /** POST /v0.1/checkouts con checkout ospitato (hosted_checkout) abilitato. */
@@ -104,7 +106,7 @@ public class SumUpGateway {
 
     private static String text(JsonNode n, String field) {
         JsonNode v = n.get(field);
-        return v != null && !v.isNull() ? v.asText() : null;
+        return v != null && !v.isNull() ? LegacyJson.text(v) : null;
     }
 
     private JsonNode send(String apiKey, String method, String path, JsonNode body) throws SumUpException {
@@ -136,7 +138,7 @@ public class SumUpGateway {
         if (raw == null || raw.isBlank()) return json.createObjectNode();
         try {
             return json.readTree(raw);
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             throw new SumUpException(status, "Risposta SumUp non valida");
         }
     }
@@ -151,7 +153,7 @@ public class SumUpGateway {
             String code = text(n, "error_code");
             if (msg == null && code == null) return "";
             return ": " + (code != null ? code + " " : "") + (msg != null ? msg : "");
-        } catch (IOException e) {
+        } catch (JacksonException e) {
             return "";
         }
     }

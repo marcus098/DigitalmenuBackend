@@ -1,6 +1,7 @@
 package com.modules.mainapp;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.dto.IngredientDto;
 import com.modules.ingredientmodule.requests.AddIngredient;
 import com.modules.ingredientmodule.requests.UpdateIngredient;
@@ -8,9 +9,9 @@ import com.modules.ingredientmodule.service.IngredientService;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,10 +36,10 @@ public class IngredientControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private IngredientService ingredientService;
 
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = LegacyJson.newMapper();
 
     /****** INIZIO TEST addIngredient ******/
     @Test

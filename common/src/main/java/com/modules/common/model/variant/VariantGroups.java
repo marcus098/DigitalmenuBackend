@@ -1,8 +1,9 @@
 package com.modules.common.model.variant;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.DeserializationFeature;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.model.IngredientOrderPlus;
 import com.modules.common.model.OptionInProduct;
 
@@ -24,8 +25,9 @@ public final class VariantGroups {
     public static final int MAX_TAG_LENGTH = 30;
     public static final double MAX_ABS_DELTA = 1000;
 
-    private static final ObjectMapper MAPPER = new ObjectMapper()
-            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+    private static final ObjectMapper MAPPER = JsonMapper.builderWithJackson2Defaults()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            .build();
     private static final TypeReference<List<VariantGroup>> LIST = new TypeReference<>() {};
 
     private VariantGroups() {}

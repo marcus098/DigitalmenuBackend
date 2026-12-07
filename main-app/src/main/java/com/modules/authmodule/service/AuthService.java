@@ -259,34 +259,37 @@ public class AuthService {
                 return new DataResponse<>("", new AuthResponse(406, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
             }
 
-            if (isSuperadmin(user)) {
-                // Nessun locale: niente lookup agency né controllo abbonamento.
-                String accessToken = jwtService.generateToken(toDto(user));
-                ErrorLog.logger.info("Login superadmin OK per utente {}", user.getId());
-                return new DataResponse<>(accessToken, superadminResponse(user, accessToken, true));
-            }
-
-            AgencyJpa agencyJpa = agencyRepository.findByIdAndDeleted(user.getIdAgency(), false).orElseThrow();
-            if (isAgencyBlocked(agencyJpa)) {
-                return new DataResponse<>("", new AuthResponse(402, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
-            }
-
-            String accessToken = jwtService.generateToken(toDto(user));
-            long days = daysUntilExpiry(accessToken);
-            ErrorLog.logger.info("Login OK per utente {} (agency {})", user.getId(), user.getIdAgency());
-            // gestisco piu utenti con username il nome del locale
-            //String localname = user.getUsername();
-            //String[] localsString = localname.split("_@_");
-            //if (localsString.length > 1) {
-            //    localname = localsString[0];
-            //}
-            int value = check(user.isEmailConfirmed(), user.getRole(), agencyJpa.isTrial(), agencyJpa.getBillingEndAt());
-            return new DataResponse<>(accessToken, new AuthResponse(200, agencyJpa.getName(), user.getName(), user.getSurname(), user.getEmail(), accessToken, user.getIdAgency(), true, Math.abs(days), value));
+            return loginResponse(user);
 
         } catch (Exception e) {
             ErrorLog.logger.error("Errore login utente con username o email " + username, e);
             return new DataResponse<>("", new AuthResponse(400, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
         }
+    }
+
+    /**
+     * Risposta di un login riuscito per un utente già identificato (oggi dopo il controllo della password in
+     * {@link #login}; riutilizzabile per altri metodi di accesso, es. SSO): superadmin senza locale, 402 se il locale
+     * è bloccato, altrimenti nuovo token e dati del locale. Le eccezioni (es. locale inesistente) arrivano al chiamante.
+     */
+    public DataResponse<AuthResponse> loginResponse(User user) {
+        if (isSuperadmin(user)) {
+            // Nessun locale: niente lookup agency né controllo abbonamento.
+            String accessToken = jwtService.generateToken(toDto(user));
+            ErrorLog.logger.info("Login superadmin OK per utente {}", user.getId());
+            return new DataResponse<>(accessToken, superadminResponse(user, accessToken, true));
+        }
+
+        AgencyJpa agencyJpa = agencyRepository.findByIdAndDeleted(user.getIdAgency(), false).orElseThrow();
+        if (isAgencyBlocked(agencyJpa)) {
+            return new DataResponse<>("", new AuthResponse(402, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
+        }
+
+        String accessToken = jwtService.generateToken(toDto(user));
+        long days = daysUntilExpiry(accessToken);
+        ErrorLog.logger.info("Login OK per utente {} (agency {})", user.getId(), user.getIdAgency());
+        int value = check(user.isEmailConfirmed(), user.getRole(), agencyJpa.isTrial(), agencyJpa.getBillingEndAt());
+        return new DataResponse<>(accessToken, new AuthResponse(200, agencyJpa.getName(), user.getName(), user.getSurname(), user.getEmail(), accessToken, user.getIdAgency(), true, Math.abs(days), value));
     }
 
     /*

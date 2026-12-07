@@ -1,7 +1,8 @@
 package com.modules.mainapp.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -54,7 +55,7 @@ public class RecaptchaVerifier {
 
     record TransportResponse(int status, String body) {}
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
 
     private final String secret;
     private final double minScore;
@@ -147,7 +148,7 @@ public class RecaptchaVerifier {
             return Result.of(Outcome.INVALID);
         }
 
-        Double score = node.hasNonNull("score") ? node.path("score").asDouble() : null;
+        Double score = node.hasNonNull("score") ? node.path("score").asDouble(0.0) : null;
         String action = node.path("action").asText("");
         if (expectedAction != null && !expectedAction.equals(action)) {
             ErrorLog.logger.info("reCAPTCHA: azione inattesa '{}' (attesa '{}')", action, expectedAction);

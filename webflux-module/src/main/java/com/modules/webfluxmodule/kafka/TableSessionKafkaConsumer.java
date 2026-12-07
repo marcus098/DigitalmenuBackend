@@ -1,7 +1,7 @@
 package com.modules.webfluxmodule.kafka;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.webfluxmodule.services.TableSessionSinkManager;
 import org.springframework.kafka.annotation.KafkaListener;

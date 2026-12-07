@@ -1,7 +1,8 @@
 package com.modules.pushmodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.pushmodule.repository.PushTokenRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +43,7 @@ public class ExpoPushClient {
     private String expoAccessToken;
 
     private final RestTemplate restTemplate;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final ObjectMapper objectMapper = LegacyJson.newMapper();
 
     public ExpoPushClient() {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
@@ -81,12 +82,12 @@ public class ExpoPushClient {
             List<String> deadTokens = new ArrayList<>();
             for (int i = 0; i < tickets.size() && i < batch.size(); i++) {
                 JsonNode ticket = tickets.get(i);
-                if (!"error".equals(ticket.path("status").asText())) continue;
+                if (!"error".equals(LegacyJson.text(ticket.path("status")))) continue;
                 String error = ticket.path("details").path("error").asText("");
                 if ("DeviceNotRegistered".equals(error)) {
                     deadTokens.add((String) batch.get(i).get("to"));
                 } else {
-                    ErrorLog.logger.warn("PUSH: errore Expo ({}): {}", error, ticket.path("message").asText());
+                    ErrorLog.logger.warn("PUSH: errore Expo ({}): {}", error, LegacyJson.text(ticket.path("message")));
                 }
             }
             if (!deadTokens.isEmpty()) {

@@ -1,7 +1,8 @@
 package com.modules.stylemodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -38,7 +39,7 @@ public final class LandingConfigValidator {
 
     private static final Pattern HEX_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
     private static final Pattern SECTION_ID = Pattern.compile("^[A-Za-z0-9_-]{1,40}$");
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = LegacyJson.newMapper();
 
     private LandingConfigValidator() {}
 
@@ -74,11 +75,11 @@ public final class LandingConfigValidator {
         for (JsonNode s : sections) {
             if (!s.isObject()) throw bad("Sezione non valida");
             JsonNode type = s.get("type");
-            if (type == null || !type.isTextual() || !SECTION_TYPES.contains(type.asText())) {
+            if (type == null || !type.isString() || !SECTION_TYPES.contains(type.asString())) {
                 throw bad("Tipo di sezione non valido");
             }
             JsonNode id = s.get("id");
-            if (id == null || !id.isTextual() || !SECTION_ID.matcher(id.asText()).matches()) {
+            if (id == null || !id.isString() || !SECTION_ID.matcher(id.asString()).matches()) {
                 throw bad("Identificativo di sezione non valido");
             }
         }
@@ -89,7 +90,7 @@ public final class LandingConfigValidator {
     private static void walk(JsonNode node, String key, int depth) {
         if (depth > MAX_DEPTH) throw bad("Configurazione del sito vetrina troppo annidata");
         if (node.isObject()) {
-            Iterator<Map.Entry<String, JsonNode>> it = node.fields();
+            Iterator<Map.Entry<String, JsonNode>> it = node.properties().iterator();
             while (it.hasNext()) {
                 Map.Entry<String, JsonNode> e = it.next();
                 if (e.getKey().length() > 60) throw bad("Chiave non valida nel sito vetrina");
@@ -98,8 +99,8 @@ public final class LandingConfigValidator {
         } else if (node.isArray()) {
             if (node.size() > MAX_ARRAY) throw bad("Elenco troppo lungo nel sito vetrina (massimo " + MAX_ARRAY + " elementi)");
             for (JsonNode child : node) walk(child, key, depth + 1);
-        } else if (node.isTextual()) {
-            checkString(key, node.asText());
+        } else if (node.isString()) {
+            checkString(key, node.asString());
         }
     }
 

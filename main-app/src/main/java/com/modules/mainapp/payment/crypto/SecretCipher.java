@@ -1,5 +1,7 @@
 package com.modules.mainapp.payment.crypto;
 
+import com.axiomgroup.security.config.AxiomSecurityProperties;
+import com.axiomgroup.security.crypto.AxiomFieldEncryptor;
 import com.modules.common.logs.errorlog.ErrorLog;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,21 +9,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
-import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
  * Cifratura dei segreti dei locali (chiavi API Stripe/SumUp, webhook secret) con AES-256-GCM.
  * <p>
- * Formato: {@code v1:} + base64(iv[12] || ciphertext || tag[16]). IV casuale per ogni cifratura.
+ * Formato salvato a DB: {@code v1:} + base64(iv[12] || ciphertext || tag[16]). IV casuale per ogni cifratura.
  * Chiave: proprietà {@code app.secrets.encryption-key} (env {@code APP_SECRETS_ENCRYPTION_KEY}), base64 di 32 byte.
+ * <p>
+ * La cifratura vera e propria è di {@link AxiomFieldEncryptor} (axiom-security-starter), che usa lo stesso algoritmo e
+ * lo stesso layout iv||ciphertext||tag senza dati associati: cambia solo il prefisso ({@code axenc:v1:<keyId>:}).
+ * Questa classe traduce i prefissi nei due sensi, quindi i valori già salvati si leggono senza migrazione del DB e i
+ * valori nuovi restano nel formato {@code v1:} (leggibili anche dalla versione precedente, in caso di rollback).
+ * Non si usa il bean dello starter ({@code axiom.security.encryption.key}): con una chiave non valida farebbe fallire
+ * l'avvio, mentre qui l'applicazione deve partire comunque.
  * <p>
  * L'applicazione parte anche senza chiave (errore nel log): in quel caso {@link #isAvailable()} è false, i segreti
  * non si possono salvare (503) né leggere e i pagamenti online risultano disattivati.
@@ -32,16 +33,17 @@ public class SecretCipher {
     public static final String PREFIX = "v1:";
     public static final String NOT_CONFIGURED = "Cifratura non configurata sul server";
 
-    private static final String TRANSFORMATION = "AES/GCM/NoPadding";
+    /** Id della chiave nel formato di AxiomFieldEncryptor: una sola chiave, mai scritto a DB. */
+    private static final String KEY_ID = "v1";
+    private static final String AXIOM_PREFIX = AxiomFieldEncryptor.PREFIX + KEY_ID + ":";
     private static final int IV_BYTES = 12;
-    private static final int TAG_BITS = 128;
+    private static final int TAG_BYTES = 16;
 
-    private final SecretKey key;
+    private final AxiomFieldEncryptor encryptor;
     private final String configError;
-    private final SecureRandom random = new SecureRandom();
 
     public SecretCipher(@Value("${app.secrets.encryption-key:}") String base64Key) {
-        SecretKey k = null;
+        AxiomFieldEncryptor enc = null;
         String err = null;
         if (base64Key == null || base64Key.isBlank() || base64Key.contains("REPLACE")) {
             err = "app.secrets.encryption-key (APP_SECRETS_ENCRYPTION_KEY) non impostata";
@@ -51,13 +53,16 @@ public class SecretCipher {
                 if (raw.length != 32) {
                     err = "app.secrets.encryption-key deve essere il base64 di 32 byte (trovati " + raw.length + ")";
                 } else {
-                    k = new SecretKeySpec(raw, "AES");
+                    AxiomSecurityProperties.Encryption cfg = new AxiomSecurityProperties.Encryption();
+                    cfg.setKey(base64Key.trim());
+                    cfg.setKeyId(KEY_ID);
+                    enc = new AxiomFieldEncryptor(cfg);
                 }
             } catch (IllegalArgumentException e) {
                 err = "app.secrets.encryption-key non è base64 valido";
             }
         }
-        this.key = k;
+        this.encryptor = enc;
         this.configError = err;
     }
 
@@ -70,7 +75,7 @@ public class SecretCipher {
     }
 
     public boolean isAvailable() {
-        return key != null;
+        return encryptor != null;
     }
 
     /** @throws ResponseStatusException 503 se la chiave di cifratura non è configurata */
@@ -83,17 +88,11 @@ public class SecretCipher {
     public String encrypt(String plaintext) {
         if (plaintext == null) return null;
         requireAvailable();
-        try {
-            byte[] iv = new byte[IV_BYTES];
-            random.nextBytes(iv);
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
-            byte[] ct = cipher.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
-            ByteBuffer buf = ByteBuffer.allocate(iv.length + ct.length).put(iv).put(ct);
-            return PREFIX + Base64.getEncoder().encodeToString(buf.array());
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Cifratura fallita", e);
+        String enc = encryptor.encrypt(plaintext, null);
+        if (!enc.startsWith(AXIOM_PREFIX)) {
+            throw new IllegalStateException("Cifratura fallita (formato inatteso)");
         }
+        return PREFIX + enc.substring(AXIOM_PREFIX.length());
     }
 
     /**
@@ -105,14 +104,17 @@ public class SecretCipher {
         if (!encrypted.startsWith(PREFIX)) {
             throw new IllegalStateException("Formato segreto cifrato non supportato");
         }
+        String payload = encrypted.substring(PREFIX.length());
+        byte[] all;
         try {
-            byte[] all = Base64.getDecoder().decode(encrypted.substring(PREFIX.length()));
-            if (all.length < IV_BYTES + TAG_BITS / 8) throw new IllegalStateException("Segreto cifrato troppo corto");
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, all, 0, IV_BYTES));
-            byte[] pt = cipher.doFinal(all, IV_BYTES, all.length - IV_BYTES);
-            return new String(pt, StandardCharsets.UTF_8);
-        } catch (GeneralSecurityException | IllegalArgumentException e) {
+            all = Base64.getDecoder().decode(payload);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Impossibile decifrare il segreto (chiave errata o dato manomesso)", e);
+        }
+        if (all.length < IV_BYTES + TAG_BYTES) throw new IllegalStateException("Segreto cifrato troppo corto");
+        try {
+            return encryptor.decrypt(AXIOM_PREFIX + payload, null);
+        } catch (IllegalStateException e) {
             throw new IllegalStateException("Impossibile decifrare il segreto (chiave errata o dato manomesso)", e);
         }
     }

@@ -14,10 +14,10 @@ import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -25,7 +25,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.security.test.context.support.WithAnonymousUser;
 
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequestBuilder;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -45,7 +45,7 @@ public class CategoryControllerTest {
     @Autowired
     private MockMvc mockMvc;
 
-    @MockBean
+    @MockitoBean
     private CategoryService categoryService;
 
     /******* INIZIO TEST addCategory ******/
@@ -168,7 +168,7 @@ public class CategoryControllerTest {
 
     @Test
     void updateCategory_success_withoutFile() throws Exception {
-        MockHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
                 .param("id", "1")
                 .param("name", "Test Category")
                 .param("description", "Some description")
@@ -188,7 +188,7 @@ public class CategoryControllerTest {
     void updateCategory_success_withFile() throws Exception {
         MockMultipartFile file = new MockMultipartFile("file", "image.png", "image/png", "dummy-image-data".getBytes());
 
-        MockHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
                 .file(file)
                 .param("id", "2")
                 .param("name", "Updated Category")
@@ -208,7 +208,7 @@ public class CategoryControllerTest {
     @Test
     void updateCategory_invalidModel() throws Exception {
         // Non passo i parametri necessari: simulate validate() == false
-        MockHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
                 .with(req -> { req.setMethod("POST"); return req; });
 
         mockMvc.perform(request)
@@ -218,7 +218,7 @@ public class CategoryControllerTest {
     // Caso: eccezione da service
     @Test
     void updateCategory_serviceThrowsException() throws Exception {
-        MockHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
+        MockMultipartHttpServletRequestBuilder request = multipart("/api/categories/updateCategory")
                 .param("id", "3")
                 .param("name", "Category with issue")
                 .param("description", "desc")

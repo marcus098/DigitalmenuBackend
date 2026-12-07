@@ -12,11 +12,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
-import software.amazon.awssdk.core.sync.RequestBody;
+import com.axiomgroup.storage.service.AxiomBucketService;
+import com.axiomgroup.storage.service.PutOptions;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
-import software.amazon.awssdk.services.s3.presigner.S3Presigner;
-import software.amazon.awssdk.services.s3.presigner.model.GetObjectPresignRequest;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -37,10 +36,11 @@ public class FileService {
     private String BUCKET_NAME;
     @Value("${bucket.filemanagerdeleted.name}")
     private String BUCKET_DELETED_NAME;
+    /** Solo per lo spostamento tra bucket (copia + cancellazione, errori propagati). */
     @Autowired
     private S3Client s3Client;
     @Autowired
-    private S3Presigner s3Presigner;
+    private AxiomBucketService bucketService;
 
     public String downloadFile(long id) {
         long idAgency = authUserProvider.getAgencyId();
@@ -112,11 +112,7 @@ public class FileService {
         try {
             String bucketName = from.substring(0, from.indexOf('/'));
             String objectName = from.substring(from.indexOf('/') + 1);
-            s3Client.deleteObject(DeleteObjectRequest.builder()
-                    .bucket(bucketName)
-                    .key(objectName)
-                    .build());
-            return true;
+            return bucketService.deleteObject(bucketName, objectName);
         } catch (Exception e) {
             ErrorLog.logger.error("Errore durante la cancellazione dell'oggetto da S3: " + e.getMessage(), e);
             return false;
@@ -165,13 +161,7 @@ public class FileService {
             String path = String.join("/", pathSegments);
             String objectName = (path.isEmpty() ? "" : path + "/") + uniqueFilename;
 
-            s3Client.putObject(
-                    PutObjectRequest.builder()
-                            .bucket(bucketName)
-                            .key(objectName)
-                            .contentType(file.getContentType())
-                            .build(),
-                    RequestBody.fromInputStream(file.getInputStream(), file.getSize()));
+            bucketService.putObject(bucketName, objectName, file.getBytes(), PutOptions.of(file.getContentType()));
 
             return Optional.of(objectName);
         } catch (Exception e) {
@@ -186,15 +176,7 @@ public class FileService {
             return Optional.empty();
         }
         try {
-            GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
-                    .signatureDuration(expiry)
-                    .getObjectRequest(GetObjectRequest.builder()
-                            .bucket(bucketName)
-                            .key(objectName)
-                            .build())
-                    .build();
-            String url = s3Presigner.presignGetObject(presignRequest).url().toString();
-            return Optional.of(url);
+            return Optional.of(bucketService.presignGet(bucketName, objectName, expiry));
         } catch (Exception e) {
             ErrorLog.logger.error("Errore durante la generazione dell'URL pre-firmato per l'oggetto {}", objectName, e);
             return Optional.empty();

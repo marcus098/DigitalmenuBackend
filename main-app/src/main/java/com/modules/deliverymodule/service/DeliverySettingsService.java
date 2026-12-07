@@ -1,7 +1,8 @@
 package com.modules.deliverymodule.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.deliverymodule.dto.DeliverySettingsDto;
 import com.modules.deliverymodule.dto.DeliveryZone;
@@ -24,7 +25,7 @@ import java.util.*;
 @Service
 public class DeliverySettingsService {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
     private static final Set<String> DAYS = Set.of("MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY");
 
     @Autowired private DeliverySettingsRepository repository;

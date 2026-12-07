@@ -2,6 +2,13 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
 	<modelVersion>4.0.0</modelVersion>
+	<!-- Parent unico per i tre moduli: stessa versione di Spring Boot e di Java ovunque. -->
+	<parent>
+		<groupId>org.springframework.boot</groupId>
+		<artifactId>spring-boot-starter-parent</artifactId>
+		<version>4.2.0</version>
+		<relativePath/>
+	</parent>
 	<groupId>com.modules</groupId>
 	<artifactId>Digitalmenu</artifactId>
 	<version>0.0.1-SNAPSHOT</version>
@@ -12,6 +19,109 @@
 	<modules>
 		<module>common</module>
 		<module>main-app</module>
+		<module>webflux-module</module>
 	</modules>
+
+	<properties>
+		<java.version>25</java.version>
+		<axiom-common.version>2.2.0</axiom-common.version>
+		<awssdk.version>2.59.8</awssdk.version>
+		<jjwt.version>0.13.0</jjwt.version>
+		<zxing.version>3.5.3</zxing.version>
+	</properties>
+
+	<!-- Librerie condivise com.axiomgroup:axiom-* (GitHub Packages): serve un token con read:packages,
+	     in locale nel server "github" di ~/.m2/settings.xml, in Docker con il build-arg GITHUB_TOKEN. -->
+	<repositories>
+		<repository>
+			<id>github</id>
+			<name>GitHub AxiomGroup Packages</name>
+			<url>https://maven.pkg.github.com/marcus098/axiom-common</url>
+		</repository>
+	</repositories>
+
+	<dependencyManagement>
+		<dependencies>
+			<dependency>
+				<groupId>com.modules</groupId>
+				<artifactId>common</artifactId>
+				<version>${project.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>software.amazon.awssdk</groupId>
+				<artifactId>bom</artifactId>
+				<version>${awssdk.version}</version>
+				<type>pom</type>
+				<scope>import</scope>
+			</dependency>
+			<!-- JJWT arriva da axiom-auth-starter: stessa versione per api, impl e serializer -->
+			<dependency>
+				<groupId>io.jsonwebtoken</groupId>
+				<artifactId>jjwt-api</artifactId>
+				<version>${jjwt.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.jsonwebtoken</groupId>
+				<artifactId>jjwt-impl</artifactId>
+				<version>${jjwt.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>io.jsonwebtoken</groupId>
+				<artifactId>jjwt-jackson</artifactId>
+				<version>${jjwt.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.axiomgroup</groupId>
+				<artifactId>axiom-auth-starter</artifactId>
+				<version>${axiom-common.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.axiomgroup</groupId>
+				<artifactId>axiom-mail-starter</artifactId>
+				<version>${axiom-common.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.axiomgroup</groupId>
+				<artifactId>axiom-storage-starter</artifactId>
+				<version>${axiom-common.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.axiomgroup</groupId>
+				<artifactId>axiom-security-starter</artifactId>
+				<version>${axiom-common.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.google.zxing</groupId>
+				<artifactId>core</artifactId>
+				<version>${zxing.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.google.zxing</groupId>
+				<artifactId>javase</artifactId>
+				<version>${zxing.version}</version>
+			</dependency>
+		</dependencies>
+	</dependencyManagement>
+
+	<build>
+		<pluginManagement>
+			<plugins>
+				<!-- Da JDK 23 javac non esegue più gli annotation processor trovati nel classpath: Lombok va dichiarato. -->
+				<plugin>
+					<groupId>org.apache.maven.plugins</groupId>
+					<artifactId>maven-compiler-plugin</artifactId>
+					<configuration>
+						<annotationProcessorPaths>
+							<path>
+								<groupId>org.projectlombok</groupId>
+								<artifactId>lombok</artifactId>
+								<version>${lombok.version}</version>
+							</path>
+						</annotationProcessorPaths>
+					</configuration>
+				</plugin>
+			</plugins>
+		</pluginManagement>
+	</build>
 
 </project>

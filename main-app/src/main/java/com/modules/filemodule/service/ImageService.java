@@ -15,7 +15,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
-import software.amazon.awssdk.core.sync.RequestBody;
+import com.axiomgroup.storage.service.AxiomBucketService;
+import com.axiomgroup.storage.service.PutOptions;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
 
@@ -38,7 +39,9 @@ public class ImageService {
     @Value("${bucket.imagesdeleted.name}")
     private String BUCKET_DELETED_NAME;
 
+    /** Solo per lo spostamento nel bucket delle immagini eliminate (copia + cancellazione, errori propagati). */
     private final S3Client s3Client;
+    private final AxiomBucketService bucketService;
     @Autowired
     private CategoryRepository categoryRepository;
     @Autowired
@@ -46,8 +49,9 @@ public class ImageService {
     @Autowired
     private Utilities utilities;
 
-    public ImageService(S3Client s3Client) {
+    public ImageService(S3Client s3Client, AxiomBucketService bucketService) {
         this.s3Client = s3Client;
+        this.bucketService = bucketService;
     }
 
     @Transactional
@@ -240,13 +244,8 @@ public class ImageService {
 
                 ImageJpa image = new ImageJpa(imageName, idAgency);
 
-                s3Client.putObject(
-                        PutObjectRequest.builder()
-                                .bucket(BUCKET_NAME)
-                                .key(objectName)
-                                .contentType(contentType)
-                                .build(),
-                        RequestBody.fromBytes(optimizedImage));
+                // Solo Content-Type, come prima (nessun Cache-Control/Content-Disposition aggiunto)
+                bucketService.putObject(BUCKET_NAME, objectName, optimizedImage, PutOptions.of(contentType));
                 checkSaved = true;
                 imagePath = BUCKET_NAME + "/" + idAgency + "/" + folder + "/" + imageName;
 
@@ -260,14 +259,10 @@ public class ImageService {
         } catch (Exception e) {
             ErrorLog.logger.error("Errore con immagine", e);
             if (objectName != null && checkSaved) {
-                try {
-                    s3Client.deleteObject(DeleteObjectRequest.builder()
-                            .bucket(BUCKET_NAME)
-                            .key(objectName)
-                            .build());
+                if (bucketService.deleteObject(BUCKET_NAME, objectName)) {
                     ApplicationLog.logger.info("Immagine eliminata dal bucket S3: {}", objectName);
-                } catch (Exception ex) {
-                    ErrorLog.logger.error("Errore durante l'eliminazione dell'immagine dal bucket S3", ex);
+                } else {
+                    ErrorLog.logger.error("Errore durante l'eliminazione dell'immagine dal bucket S3: {}", objectName);
                 }
             }
             return null;

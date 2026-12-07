@@ -1,7 +1,8 @@
 package com.modules.aimodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.mainapp.config.IpRateLimiter;
 import com.modules.translationmodule.ai.AiUnavailableException;
 import com.modules.translationmodule.ai.OllamaClient;
@@ -61,7 +62,7 @@ public class LandingTextService {
 
     private final OllamaClient ollama;
     private final IpRateLimiter rateLimiter;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = LegacyJson.newMapper();
 
     public LandingTextService(OllamaClient ollama, IpRateLimiter rateLimiter) {
         this.ollama = ollama;
@@ -136,7 +137,7 @@ public class LandingTextService {
         if (in.notes() != null) data.put("note_del_ristoratore", in.notes());
         String json;
         try {
-            json = new ObjectMapper().writeValueAsString(data);
+            json = LegacyJson.newMapper().writeValueAsString(data);
         } catch (Exception e) {
             json = String.valueOf(data);
         }
@@ -155,8 +156,8 @@ public class LandingTextService {
             if (node == null || !node.isObject()) return null;
             JsonNode t = node.get("title");
             JsonNode x = node.get("text");
-            title = t != null && t.isTextual() ? t.asText() : "";
-            text = x != null && x.isTextual() ? x.asText() : "";
+            title = t != null && t.isString() ? t.asString() : "";
+            text = x != null && x.isString() ? x.asString() : "";
         } catch (Exception e) {
             return null;
         }

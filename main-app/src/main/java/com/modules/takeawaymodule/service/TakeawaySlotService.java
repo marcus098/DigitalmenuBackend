@@ -1,7 +1,8 @@
 package com.modules.takeawaymodule.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.common.model.enums.ComandStatus;
 import com.modules.common.model.enums.ComandWaiterType;
@@ -36,7 +37,7 @@ import java.util.*;
 public class TakeawaySlotService {
 
     private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
 
     public static final String MSG_PAUSED = "L'asporto è momentaneamente sospeso: riprova più tardi";
     public static final String MSG_DAY_CLOSED = "Il locale non accetta ordini da asporto in questa data";

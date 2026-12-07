@@ -1,7 +1,8 @@
 package com.modules.deliverymodule.otp;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.ordermodule.exception.OrderRejectedException;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +37,7 @@ import java.util.Set;
 @Component
 public class PreludeVerificationClient {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
     private static final Set<String> SENT = Set.of("success", "retry");
     private static final Set<String> SENT_WITH_WARNING = Set.of("challenged", "shadow_blocked");
@@ -139,7 +140,7 @@ public class PreludeVerificationClient {
         }
         if (res.path("channels").isArray() && !res.path("channels").isEmpty()) {
             List<String> ch = new ArrayList<>();
-            res.path("channels").forEach(n -> ch.add(n.asText()));
+            res.path("channels").forEach(n -> ch.add(LegacyJson.text(n)));
             parts.add("channels=" + ch);
         }
         String requestId = res.path("request_id").asText("");

@@ -1,8 +1,8 @@
 package com.modules.webfluxmodule.kafka;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.JacksonException;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.dto.CategoryDto;
 import com.modules.common.dto.IngredientDto;
 import com.modules.common.dto.ProductDto;
@@ -197,15 +197,15 @@ public class AggregatingKafkaConsumer {
     }
 
     private CategoryDto deserializeCategory(String json) {
-        try { return objectMapper.readValue(json, CategoryDto.class); } catch (JsonProcessingException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
+        try { return objectMapper.readValue(json, CategoryDto.class); } catch (JacksonException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
     }
     private ProductDto deserializeProduct(String json) {
-        try { return objectMapper.readValue(json, ProductDto.class); } catch (JsonProcessingException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
+        try { return objectMapper.readValue(json, ProductDto.class); } catch (JacksonException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
     }
     private TableDto deserializeTable(String json) {
-        try { return objectMapper.readValue(json, TableDto.class); } catch (JsonProcessingException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
+        try { return objectMapper.readValue(json, TableDto.class); } catch (JacksonException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
     }
     private IngredientDto deserializeIngredient(String json) {
-        try { return objectMapper.readValue(json, IngredientDto.class); } catch (JsonProcessingException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
+        try { return objectMapper.readValue(json, IngredientDto.class); } catch (JacksonException e) { ErrorLog.logger.error("Error: " + json, e); return null; }
     }
 }

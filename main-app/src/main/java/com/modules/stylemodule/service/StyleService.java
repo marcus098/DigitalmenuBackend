@@ -1,7 +1,8 @@
 package com.modules.stylemodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.dto.StyleDto;
 import com.modules.common.finders.FileUtils;
 import com.modules.common.logs.errorlog.ErrorLog;
@@ -126,7 +127,7 @@ public class StyleService {
     private static final int MAX_TITLE_LENGTH = 120;
     private static final int MAX_FEATURES_LENGTH = 5000;
     private static final int MAX_FEATURES = 12;
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final ObjectMapper MAPPER = LegacyJson.newMapper();
 
     private static IllegalArgumentException badRequest(String message) {
         return new IllegalArgumentException(message); // mapped to 400 by GlobalExceptionHandler
@@ -170,7 +171,7 @@ public class StyleService {
             if (!item.isObject()) throw badRequest("each feature must be an object");
             for (String key : new String[]{"icon", "title", "sub"}) {
                 JsonNode f = item.get(key);
-                if (f != null && !f.isNull() && !f.isTextual()) {
+                if (f != null && !f.isNull() && !f.isString()) {
                     throw badRequest("feature." + key + " must be a string");
                 }
             }

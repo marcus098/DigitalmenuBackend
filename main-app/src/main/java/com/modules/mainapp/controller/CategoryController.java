@@ -1,6 +1,6 @@
 package com.modules.mainapp.controller;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.categorymodule.kafka.CategoryUpdateProducer;
 import com.modules.categorymodule.requests.AddCategory;
 import com.modules.categorymodule.requests.ChangeOrder;

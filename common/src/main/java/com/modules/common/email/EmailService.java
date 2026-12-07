@@ -1,23 +1,27 @@
 package com.modules.common.email;
 
+import com.axiomgroup.mail.service.AxiomEmailService;
 import com.modules.common.logs.errorlog.ErrorLog;
-import jakarta.mail.MessagingException;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
+import java.util.List;
 import java.util.Map;
 
+/**
+ * Email transazionali (template Thymeleaf), inviate con {@link AxiomEmailService} (axiom-mail-starter) tramite
+ * l'SMTP di {@code spring.mail.*}.
+ * <p>
+ * Mittente: {@code axiom.mail.from} (es. {@code DineUp <noreply@dominio.it>}); se vuota, {@code spring.mail.username}.
+ * L'indirizzo deve essere autorizzato all'invio sull'account SMTP configurato.
+ */
 @Service
 public class EmailService {
 
     @Autowired
-    private JavaMailSender mailSender;
+    private AxiomEmailService axiomEmailService;
 
     @Autowired
     private TemplateEngine templateEngine;
@@ -25,16 +29,9 @@ public class EmailService {
 
     public boolean sendEmail(String to, String subject, String templateName, Context context) {
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true);
-            helper.setFrom(new InternetAddress("marcoassenza98@gmail.com"));
-            helper.setTo(to);
-            helper.setSubject(subject);
-            helper.setText(getHtmlContent(templateName, context), true);
-
-            mailSender.send(message);
+            axiomEmailService.sendHtmlPropagatingErrors(to, subject, getHtmlContent(templateName, context));
             return true;
-        }catch (Exception e){
+        } catch (Exception e) {
             ErrorLog.logger.error("Errore invio email, ", e);
             return false;
         }
@@ -46,17 +43,8 @@ public class EmailService {
      */
     public boolean sendEmailWithReplyTo(String to, String replyTo, String subject, String templateName, Context context) {
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setFrom(new InternetAddress("marcoassenza98@gmail.com"));
-            helper.setTo(to);
-            if (replyTo != null && !replyTo.isBlank()) {
-                helper.setReplyTo(new InternetAddress(replyTo, true));
-            }
-            helper.setSubject(subject);
-            helper.setText(getHtmlContent(templateName, context), true);
-
-            mailSender.send(message);
+            axiomEmailService.sendHtmlPropagatingErrors(List.of(to), replyTo, subject,
+                    getHtmlContent(templateName, context), List.of());
             return true;
         } catch (Exception e) {
             ErrorLog.logger.error("Errore invio email, ", e);
@@ -70,16 +58,9 @@ public class EmailService {
 
     private boolean sendEmail(String to, String subject, String content) {
         try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true);
-            helper.setFrom(new InternetAddress("marcoassenza98@gmail.com"));
-            helper.setTo(to);
-            helper.setSubject(subject);
-            helper.setText(content, true);
-
-            mailSender.send(message);
+            axiomEmailService.sendHtmlPropagatingErrors(to, subject, content);
             return true;
-        }catch (Exception e){
+        } catch (Exception e) {
             ErrorLog.logger.error("Errore invio email, ", e);
             return false;
         }

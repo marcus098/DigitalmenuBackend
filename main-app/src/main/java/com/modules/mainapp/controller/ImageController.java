@@ -7,8 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import software.amazon.awssdk.services.s3.S3Client;
-import software.amazon.awssdk.services.s3.model.GetObjectRequest;
+import com.axiomgroup.storage.service.AxiomBucketService;
 
 import java.io.InputStream;
 
@@ -17,7 +16,7 @@ import java.io.InputStream;
 @RequestMapping("/api")
 public class ImageController {
     @Autowired
-    private S3Client s3Client;
+    private AxiomBucketService bucketService;
 
     @Value("${bucket.images.name}")
     private String BUCKET_NAME;
@@ -25,11 +24,7 @@ public class ImageController {
     @GetMapping("/images/{filename}")
     public ResponseEntity<byte[]> getImage(@PathVariable String filename) {
         try {
-            InputStream stream = s3Client.getObject(
-                    GetObjectRequest.builder()
-                            .bucket(BUCKET_NAME)
-                            .key(filename)
-                            .build());
+            InputStream stream = bucketService.downloadAsStream(BUCKET_NAME, filename);
             byte[] bytes = stream.readAllBytes();
             stream.close();
             HttpHeaders headers = new HttpHeaders();
@@ -43,11 +38,7 @@ public class ImageController {
     @GetMapping("/public/images/{filename}")
     public ResponseEntity<byte[]> getImagePublic(@PathVariable String filename) {
         try {
-            InputStream stream = s3Client.getObject(
-                    GetObjectRequest.builder()
-                            .bucket(BUCKET_NAME)
-                            .key(filename)
-                            .build());
+            InputStream stream = bucketService.downloadAsStream(BUCKET_NAME, filename);
             byte[] bytes = stream.readAllBytes();
             stream.close();
             HttpHeaders headers = new HttpHeaders();

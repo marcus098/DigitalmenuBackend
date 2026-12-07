@@ -1,47 +1,42 @@
 package com.modules.webfluxmodule.services;
 
+import com.axiomgroup.auth.jwt.AxiomJwtService;
 import com.modules.webfluxmodule.models.db.Users;
 import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.SecretKey;
-import java.security.Key;
 import java.util.Date;
 import java.util.function.Function;
 
+/**
+ * Verifica dei token JWT emessi da main-app (stessa chiave {@code jwt.application.key}), tramite
+ * {@link AxiomJwtService} (axiom-auth-starter). Subject = username, claim {@code email} e {@code id}.
+ */
 @Service
 public class JwtService {
-    @Value("${jwt.application.key}")
-    private String key;
 
-    @Value("${jwt.application.jwt_expiration}")
-    private long jwt_expiration;
+    private final AxiomJwtService axiomJwtService;
+    private final long jwtExpirationCheck;
 
-    @Value("${jwt.application.jwt_expiration_check}")
-    private long jwt_expiration_check;
-
-    public Key getKey() {
-        byte[] jbytes = Decoders.BASE64.decode(key);
-        return Keys.hmacShaKeyFor(jbytes);
+    public JwtService(AxiomJwtService axiomJwtService,
+                      @Value("${jwt.application.jwt_expiration}") long jwtExpiration,
+                      @Value("${jwt.application.jwt_expiration_check}") long jwtExpirationCheck) {
+        this.axiomJwtService = axiomJwtService;
+        this.jwtExpirationCheck = jwtExpirationCheck;
     }
 
     public String extractUsername(String token) {
-        return extractClaim(token, Claims::getSubject);
+        return axiomJwtService.extractSubject(token);
     }
 
     public String extractEmail(String token) {
-        Claims claims = extractAll(token);
-        return claims.get("email").toString();
+        return extractAll(token).get("email").toString();
     }
 
     public Long extractUserID(String token) {
-        Claims claims = extractAll(token);
-        Object id = claims.get("id");
+        Object id = extractAll(token).get("id");
         if (id instanceof Integer) {
             return ((Integer) id).longValue();
         } else if (id instanceof Long) {
@@ -52,18 +47,15 @@ public class JwtService {
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> resolver) {
-        Claims claims = extractAll(token);
-        return resolver.apply(claims);
+        return axiomJwtService.extractClaim(token, resolver);
     }
 
     public Claims extractAll(String token) {
-        byte[] jbytes = Decoders.BASE64.decode(key);
-        SecretKey secretKey = Keys.hmacShaKeyFor(jbytes);
-        return Jwts.parser().verifyWith(secretKey).build().parseSignedClaims(token).getPayload();
+        return axiomJwtService.extractClaim(token, Function.identity());
     }
 
     public Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
+        return axiomJwtService.extractExpiration(token);
     }
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
@@ -81,10 +73,7 @@ public class JwtService {
     }
 
     public boolean isTokenExpiringSoon(String token) {
-        Claims claims = extractAll(token);
-        Date expirationDate = claims.getExpiration();
-        long timeToExpire = expirationDate.getTime() - System.currentTimeMillis();
-        long twoDaysInMillis = jwt_expiration_check;
-        return timeToExpire < twoDaysInMillis;
+        long timeToExpire = extractExpiration(token).getTime() - System.currentTimeMillis();
+        return timeToExpire < jwtExpirationCheck;
     }
 }

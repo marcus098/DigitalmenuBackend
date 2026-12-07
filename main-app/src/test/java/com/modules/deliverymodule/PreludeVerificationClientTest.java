@@ -1,7 +1,8 @@
 package com.modules.deliverymodule;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.deliverymodule.otp.OtpSettings;
 import com.modules.deliverymodule.otp.PreludeVerificationClient;
 import com.modules.ordermodule.exception.OrderRejectedException;
@@ -24,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class PreludeVerificationClientTest {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
 
     private HttpServer server;
     private final AtomicReference<String> lastBody = new AtomicReference<>();

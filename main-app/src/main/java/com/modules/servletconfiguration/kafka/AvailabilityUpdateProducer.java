@@ -18,7 +18,7 @@ public class AvailabilityUpdateProducer {
 
     public enum Kind { PRODUCT, CATEGORY, INGREDIENT }
 
-    private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
+    private static final tools.jackson.databind.ObjectMapper MAPPER = new tools.jackson.databind.ObjectMapper();
 
     private final KafkaTemplate<String, String> kafkaTemplate;
 

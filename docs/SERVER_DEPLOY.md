@@ -143,7 +143,7 @@ Da fare:
   unset K
   ```
   ⚠️ Se c'è già un deploy, cambiare la chiave fa sloggare tutti: chiedi 🧑 se preferisce riusare quella vecchia.
-- 🧑 L'utente inserisce credenziali SMTP (password per app Gmail **nuova**) e le credenziali Postgres in `config/webflux` (stesse di `.env`).
+- 🧑 L'utente inserisce credenziali SMTP (es. Zoho: casella + password specifica per l'applicazione), il mittente `axiom.mail.from` e le credenziali Postgres in `config/webflux` (stesse di `.env`).
 - I valori di datasource/mongo/kafka/bucket e `app.secrets.encryption-key` nei file sono sovrascritti dalle variabili del compose: non serve duplicarli.
 
 ## 6. Caddy
@@ -157,6 +157,11 @@ sudo caddy validate --config /etc/caddy/Caddyfile && sudo systemctl reload caddy
 I record DNS `app.`, `api.`, `reactive.` devono già puntare al server (`dig +short api.DOMINIO`).
 
 ## 7. Build e avvio
+
+La build dei backend scarica le librerie `com.axiomgroup:axiom-*` da GitHub Packages: serve un token GitHub con
+permesso `read:packages`, passato come build-arg `GITHUB_TOKEN` (vedi `docs/MIGRAZIONE_BOOT4.md`). Nel compose:
+`build.args: { GITHUB_TOKEN: ${GITHUB_TOKEN} }` per `backend` e `webflux`, con `GITHUB_TOKEN=` in `.env`
+(🧑 l'utente lo inserisce; non stamparlo).
 
 ```bash
 cd ~/DigitalmenuFrontend

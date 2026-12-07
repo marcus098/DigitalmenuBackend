@@ -7,9 +7,11 @@
 
 spring.application.name=main-app
 server.port=8085
-# Dietro Caddy: usa X-Forwarded-* per IP reale (rate limit) e schema https
+# Dietro Caddy: usa X-Forwarded-* per IP reale (rate limit) e schema https.
+# Spring Boot 4.2 la chiama server.request.header.forwarded.strategy: il vecchio nome funziona ancora (avviso nel log).
 server.forward-headers-strategy=framework
 
+# Facoltativa: JpaConf crea da sé l'EntityManagerFactory e Hibernate 7 riconosce PostgreSQL dalla connessione.
 spring.jpa.properties.hibernate.dialect=org.hibernate.dialect.PostgreSQLDialect
 spring.jpa.show-sql=false
 spring.jpa.hibernate.ddl-auto=update
@@ -23,6 +25,8 @@ spring.datasource.password=REPLACE_ME
 spring.datasource.driver-class-name=org.postgresql.Driver
 jakarta.persistence.jdbc.url=jdbc:postgresql://postgres:5432/digitalmenu
 
+# Spring Boot 4 la chiama spring.mongodb.uri: il vecchio nome (e SPRING_DATA_MONGODB_URI del compose) resta valido,
+# il backend lo riporta sul nuovo (LegacyPropertiesEnvironmentPostProcessor). Non serve cambiarlo.
 spring.data.mongodb.uri=mongodb://mongodb:27017/digitalmenu
 spring.data.mongodb.auto-index-creation=true
 spring.data.mongodb.mapping.auto-index-creation=true
@@ -61,19 +65,27 @@ app.cors.allowed-origins=https://app.example.com
 # Giorni di prova con tutti i moduli per chi si registra da solo; poi il locale scende al pacchetto gratuito.
 app.subscription.trial-days=30
 
-# SMTP (Gmail: usa una "password per le app", non la password dell'account)
-spring.mail.host=smtp.gmail.com
+# SMTP per le email transazionali (conferma account, inviti, modulo contatti). Esempio Zoho Mail (data center UE):
+# username = casella che invia, password = "password specifica per l'applicazione" generata nell'account Zoho.
+# Con la porta 465 usa invece spring.mail.properties.mail.smtp.ssl.enable=true (e niente starttls).
+spring.mail.host=smtp.zoho.eu
 spring.mail.port=587
 spring.mail.username=REPLACE_ME
 spring.mail.password=REPLACE_ME
 spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
 spring.mail.properties.mail.smtp.ssl.protocols=TLSv1.2
-spring.mail.properties.mail.smtp.ssl.trust=smtp.gmail.com
-mail.smtp.ssl.trust=smtp.gmail.com
+spring.mail.properties.mail.smtp.ssl.trust=smtp.zoho.eu
+mail.smtp.ssl.trust=smtp.zoho.eu
+# Mittente delle email (axiom-mail-starter). Vuoto = spring.mail.username. Deve essere un indirizzo autorizzato
+# all'invio sull'account SMTP (la casella stessa o un suo alias). Sovrascrivibile con la variabile AXIOM_MAIL_FROM.
+axiom.mail.from=Nome mittente <REPLACE_ME@example.com>
 
 spring.servlet.multipart.max-file-size=10MB
 spring.servlet.multipart.max-request-size=15MB
+# Controllo automatico dei file caricati (axiom-security-starter): SPENTO di default perché rifiuterebbe upload che
+# oggi passano (vedi docs/MIGRAZIONE_BOOT4.md). Il limite segue spring.servlet.multipart.max-file-size.
+#axiom.security.upload.auto-filter-enabled=true
 
 # Cifratura delle chiavi di pagamento dei locali (Stripe/SumUp del locale, AES-256-GCM). Vedi docs/PAGAMENTI_SETUP.md
 # Base64 di 32 byte: openssl rand -base64 32. Sovrascritta dal compose (APP_SECRETS_ENCRYPTION_KEY).

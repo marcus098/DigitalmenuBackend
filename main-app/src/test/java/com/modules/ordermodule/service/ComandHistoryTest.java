@@ -1,7 +1,7 @@
 package com.modules.ordermodule.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import tools.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
 import com.modules.cardmodule.service.CardService;
 import com.modules.common.dto.UserDto;
 import com.modules.common.model.ComandHistoryEntry;
@@ -149,7 +149,8 @@ class ComandHistoryTest {
 
     @Test
     void comandePrecedentiSenzaStorico_siLeggonoComunque() throws Exception {
-        ObjectMapper om = new ObjectMapper().registerModule(new JavaTimeModule());
+        // Jackson 3: java.time incluso (prima serviva JavaTimeModule)
+        ObjectMapper om = LegacyJson.newMapper();
         ComandJpa old = om.readValue("{\"id\":\"x\",\"status\":\"AWAIT\",\"idAgency\":3,\"orders\":[]}", ComandJpa.class);
         assertEquals(0L, old.getVersion());
         assertTrue(old.getHistory().isEmpty());

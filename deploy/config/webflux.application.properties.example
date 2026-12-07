@@ -5,6 +5,7 @@
 
 spring.application.name=webflux-module
 server.port=8081
+# Spring Boot 4.2 la chiama server.request.header.forwarded.strategy: il vecchio nome funziona ancora.
 server.forward-headers-strategy=framework
 spring.main.web-application-type=reactive
 
@@ -24,6 +25,7 @@ spring.r2dbc.username=REPLACE_ME
 spring.r2dbc.password=REPLACE_ME
 spring.r2dbc.properties.ssl=false
 
+# Spring Boot 4 la chiama spring.mongodb.uri: il vecchio nome (e SPRING_DATA_MONGODB_URI del compose) resta valido.
 spring.data.mongodb.uri=mongodb://mongodb:27017/digitalmenu
 spring.data.mongodb.auto-index-creation=true
 spring.data.mongodb.mapping.auto-index-creation=true
@@ -50,14 +52,15 @@ jwt.application.jwt_expiration_check=26400000
 
 client.url=https://app.example.com
 
-spring.mail.host=smtp.gmail.com
+# webflux non invia email, ma il modulo comune le richiede all'avvio: stesse impostazioni SMTP di main-app.
+spring.mail.host=smtp.zoho.eu
 spring.mail.port=587
 spring.mail.username=REPLACE_ME
 spring.mail.password=REPLACE_ME
 spring.mail.properties.mail.smtp.auth=true
 spring.mail.properties.mail.smtp.starttls.enable=true
 spring.mail.properties.mail.smtp.ssl.protocols=TLSv1.2
-mail.smtp.ssl.trust=smtp.gmail.com
+mail.smtp.ssl.trust=smtp.zoho.eu
 
 logging.level.org.springframework.web=INFO
 logging.level.org.springframework.security=INFO

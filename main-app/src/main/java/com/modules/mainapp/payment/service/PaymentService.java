@@ -1,7 +1,8 @@
 package com.modules.mainapp.payment.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.authmodule.model.AgencyJpa;
 import com.modules.common.finders.TableUtils;
 import com.modules.common.logs.errorlog.ErrorLog;
@@ -71,7 +72,7 @@ public class PaymentService implements ComandPaymentOperations {
 
     public static final String PAYMENTS_NOT_ACTIVE = "Pagamenti online non attivi per questo locale";
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
 
     @Autowired
     private PaymentRepository paymentRepository;
@@ -485,7 +486,7 @@ public class PaymentService implements ComandPaymentOperations {
         String checkoutId;
         try {
             JsonNode n = JSON.readTree(body == null ? "" : body);
-            checkoutId = n != null && n.hasNonNull("id") ? n.get("id").asText() : null;
+            checkoutId = n != null && n.hasNonNull("id") ? LegacyJson.text(n.get("id")) : null;
         } catch (Exception e) {
             ErrorLog.logger.info("SumUp webhook: corpo non valido, ignorato");
             return;

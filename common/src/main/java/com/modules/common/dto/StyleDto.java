@@ -1,8 +1,9 @@
 package com.modules.common.dto;
 
+import com.modules.common.utilities.LegacyJson;
 import com.fasterxml.jackson.annotation.JsonView;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.model.db.Style;
 
 import java.util.ArrayList;
@@ -95,7 +96,7 @@ public class StyleDto {
         this.landingConfig = parseLandingConfig(style.getLandingConfig());
     }
 
-    private static final ObjectMapper FEATURES_MAPPER = new ObjectMapper();
+    private static final ObjectMapper FEATURES_MAPPER = LegacyJson.newMapper();
 
     /** Parses the stored features JSON; null (client uses its defaults) if missing or not an array. */
     private static JsonNode parseFeatures(String raw) {

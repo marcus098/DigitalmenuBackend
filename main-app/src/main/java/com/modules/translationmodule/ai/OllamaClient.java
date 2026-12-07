@@ -1,6 +1,6 @@
 package com.modules.translationmodule.ai;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import com.modules.common.logs.errorlog.ErrorLog;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;

@@ -1,7 +1,8 @@
 package com.modules.aimodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.aimodule.model.InsightKind;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.translationmodule.ai.AiUnavailableException;
@@ -43,7 +44,7 @@ public class InsightWriter {
     private static final Pattern BULLET = Pattern.compile("(?m)^\\s*(?:[*•·–—]|\\d+[.)])\\s+");
 
     private final OllamaClient ollama;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = LegacyJson.newMapper();
 
     public InsightWriter(OllamaClient ollama) {
         this.ollama = ollama;
@@ -99,13 +100,13 @@ public class InsightWriter {
         if (raw == null || raw.isBlank()) return Optional.empty();
         JsonNode node;
         try {
-            node = new ObjectMapper().readTree(raw.trim());
+            node = LegacyJson.newMapper().readTree(raw.trim());
         } catch (Exception e) {
             return Optional.empty();
         }
         JsonNode t = node == null ? null : node.get("text");
-        if (t == null || !t.isTextual()) return Optional.empty();
-        String text = clean(t.asText());
+        if (t == null || !t.isString()) return Optional.empty();
+        String text = clean(t.asString());
         if (text.length() < MIN_LENGTH || text.length() > MAX_LENGTH) return Optional.empty();
         if (kind == InsightKind.MENU_TIPS && text.lines().filter(l -> l.startsWith("- ")).count() < 2) return Optional.empty();
         if (!numbersAreKnown(text, factsJson)) return Optional.empty();

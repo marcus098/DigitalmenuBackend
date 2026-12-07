@@ -1,7 +1,8 @@
 package com.modules.deliverymodule.geo;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.deliverymodule.service.DeliveryRules;
 import com.modules.ordermodule.exception.OrderRejectedException;
@@ -27,7 +28,7 @@ public class GeocodingService {
 
     public record GeoResult(String label, double lat, double lng, String street, String houseNumber, String city, String postcode) {}
 
-    private static final ObjectMapper JSON = new ObjectMapper();
+    private static final ObjectMapper JSON = LegacyJson.newMapper();
     private static final Duration TIMEOUT = Duration.ofSeconds(8);
     private static final long MIN_INTERVAL_MS = 1100;
     private static final long MAX_WAIT_MS = 4000;
@@ -138,8 +139,8 @@ public class GeocodingService {
         if (n == null || !n.hasNonNull("lat") || !n.hasNonNull("lon")) return null;
         double lat, lng;
         try {
-            lat = Double.parseDouble(n.get("lat").asText());
-            lng = Double.parseDouble(n.get("lon").asText());
+            lat = Double.parseDouble(LegacyJson.text(n.get("lat")));
+            lng = Double.parseDouble(LegacyJson.text(n.get("lon")));
         } catch (NumberFormatException e) {
             return null;
         }

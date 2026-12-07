@@ -1,7 +1,8 @@
 package com.modules.aimodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.mainapp.config.IpRateLimiter;
 import com.modules.translationmodule.ai.AiUnavailableException;
 import com.modules.translationmodule.ai.OllamaClient;
@@ -45,7 +46,7 @@ public class ProductDescriptionService {
 
     private final OllamaClient ollama;
     private final IpRateLimiter rateLimiter;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = LegacyJson.newMapper();
 
     public ProductDescriptionService(OllamaClient ollama, IpRateLimiter rateLimiter) {
         this.ollama = ollama;
@@ -122,7 +123,7 @@ public class ProductDescriptionService {
         };
         String json;
         try {
-            json = new ObjectMapper().writeValueAsString(data);
+            json = LegacyJson.newMapper().writeValueAsString(data);
         } catch (Exception e) {
             json = String.valueOf(data);
         }
@@ -138,8 +139,8 @@ public class ProductDescriptionService {
         try {
             JsonNode node = mapper.readTree(raw.trim());
             JsonNode d = node == null ? null : node.get("description");
-            if (d == null || !d.isTextual()) return null;
-            text = d.asText();
+            if (d == null || !d.isString()) return null;
+            text = d.asString();
         } catch (Exception e) {
             return null;
         }

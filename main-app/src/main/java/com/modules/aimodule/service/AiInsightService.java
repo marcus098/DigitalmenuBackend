@@ -1,8 +1,9 @@
 package com.modules.aimodule.service;
 
+import com.modules.common.utilities.LegacyJson;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.fasterxml.jackson.core.type.TypeReference;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.core.type.TypeReference;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.aimodule.model.AiInsightJpa;
 import com.modules.aimodule.model.InsightKind;
 import com.modules.aimodule.model.InsightStatus;
@@ -47,7 +48,7 @@ public class AiInsightService {
     private final InsightWriter writer;
     private final OllamaClient ollama;
     private final Executor executor;
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = LegacyJson.newMapper();
 
     /** Orologio del locale (sostituibile nei test). */
     Clock clock = Clock.system(BusinessTime.ZONE);

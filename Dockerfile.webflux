@@ -1,24 +1,32 @@
-FROM maven:3.9-eclipse-temurin-17-alpine AS builder
+FROM maven:3.9-eclipse-temurin-25 AS builder
 WORKDIR /app
 
-# Only the two modules needed — don't touch the root pom so Maven never
-# validates the other <module> entries that aren't copied here.
+# Credenziali per GitHub Packages (librerie com.axiomgroup:axiom-*): token con permesso read:packages.
+#   docker build --build-arg GITHUB_TOKEN=ghp_... -f Dockerfile.webflux .
+# Il token resta solo nello stage di build, non nell'immagine finale.
+ARG GITHUB_ACTOR=""
+ARG GITHUB_TOKEN=""
+RUN if [ -n "$GITHUB_TOKEN" ]; then \
+      mkdir -p /root/.m2 && \
+      printf '<settings><servers><server><id>github</id><username>%s</username><password>%s</password></server></servers></settings>\n' \
+        "${GITHUB_ACTOR:-marcus098}" "$GITHUB_TOKEN" > /root/.m2/settings.xml; \
+    fi
+
+# Pom radice + moduli: webflux-module è nel reactor e ha come parent il pom radice
+# (stessa versione di Spring Boot e Java di main-app). Si builda solo webflux con le sue dipendenze (common).
+COPY pom.xml .
 COPY common/pom.xml common/
+COPY main-app/pom.xml main-app/
 COPY webflux-module/pom.xml webflux-module/
 
-# go-offline solo per common. Per webflux lo saltiamo: dipende da common ma
-# common non e ancora installato nel .m2 a questo punto, lo step produrebbe
-# un [ERROR] cosmetico (vedi Jenkins log-parser false positive). Lo step 8
-# (mvn install common && mvn package webflux) scarica cmq le deps mancanti.
-RUN mvn dependency:go-offline -B -q -f common/pom.xml 2>/dev/null || true
+RUN mvn dependency:go-offline -B -q -pl webflux-module -am || true
 
 COPY common/src common/src/
 COPY webflux-module/src webflux-module/src/
 
-RUN mvn install -DskipTests -B -q -f common/pom.xml && \
-    mvn package -DskipTests -B -q -f webflux-module/pom.xml
+RUN mvn clean package -DskipTests -B -q -pl webflux-module -am
 
-FROM eclipse-temurin:17-jre-alpine
+FROM eclipse-temurin:25-jre-alpine
 WORKDIR /app
 # Utente non-root
 RUN addgroup -S app && adduser -S -G app -H -s /sbin/nologin app
@@ -26,8 +34,8 @@ COPY --from=builder /app/webflux-module/target/webflux-module-*.jar app.jar
 USER app:app
 # Nessun application.properties nell'immagine (vedi .dockerignore): la configurazione arriva a runtime
 # via variabili d'ambiente (relaxed binding Spring), es. SPRING_DATASOURCE_URL, SPRING_DATASOURCE_PASSWORD,
-# SPRING_DATA_MONGODB_URI, SPRING_KAFKA_BOOTSTRAP_SERVERS, oppure montando un file e usando
-# SPRING_CONFIG_ADDITIONAL_LOCATION=/config/ (es. -v ./config:/config:ro).
+# SPRING_DATA_MONGODB_URI (ancora accettata: riportata su spring.mongodb.uri di Boot 4), SPRING_KAFKA_BOOTSTRAP_SERVERS,
+# oppure montando un file e usando SPRING_CONFIG_ADDITIONAL_LOCATION=/config/ (es. -v ./config:/config:ro).
 # Fuso orario del business: le date/ore senza offset (comande, SSE, Kafka) sono ore italiane.
 # La JVM usa il proprio database dei fusi (non serve tzdata); anche il main() imposta Europe/Rome.
 ENV TZ=Europe/Rome

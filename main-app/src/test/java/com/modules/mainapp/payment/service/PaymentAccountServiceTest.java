@@ -1,6 +1,7 @@
 package com.modules.mainapp.payment.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.ObjectMapper;
 import com.modules.authmodule.model.AgencyJpa;
 import com.modules.authmodule.repository.AgencyRepository;
 import com.modules.mainapp.payment.PaymentUrls;
@@ -95,7 +96,7 @@ class PaymentAccountServiceTest {
         assertNotEquals(SK, stored.getStripeSecretKeyEnc());
         assertEquals(SK, cipher.decrypt(stored.getStripeSecretKeyEnc()));
         assertEquals("whsec_auto_we_1", cipher.decrypt(stored.getStripeWebhookSecretEnc()));
-        String json = new ObjectMapper().writeValueAsString(s);
+        String json = LegacyJson.newMapper().writeValueAsString(s);
         assertFalse(json.contains(SK));
         assertFalse(json.contains("whsec_"));
         assertFalse(json.contains(stored.getStripeSecretKeyEnc()));

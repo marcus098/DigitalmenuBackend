@@ -45,7 +45,7 @@ public class OtpSettings {
                        @Value("${prelude.base-url:https://api.prelude.dev}") String baseUrl,
                        @Value("${app.otp.dev-mode:false}") boolean devModeRequested,
                        @Value("${app.public-base-url:}") String publicBaseUrl,
-                       @Value("${server.forward-headers-strategy:}") String forwardHeaders,
+                       @Value("${server.forward-headers-strategy:${server.request.header.forwarded.strategy:}}") String forwardHeaders,
                        @Value("${app.otp.enabled:true}") boolean enabledRequested,
                        Environment env) {
         this(apiKey, baseUrl, devModeRequested, publicBaseUrl, forwardHeaders,

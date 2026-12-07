@@ -1,9 +1,10 @@
 package com.modules.translationmodule.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ArrayNode;
-import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.modules.common.utilities.LegacyJson;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 import com.modules.translationmodule.ai.AiUnavailableException;
 import com.modules.translationmodule.ai.OllamaClient;
 import com.modules.translationmodule.ai.OllamaClient.ChatMessage;
@@ -39,7 +40,7 @@ public class MenuTranslator {
     @Autowired
     private OllamaClient ollama;
 
-    private final ObjectMapper mapper = new ObjectMapper();
+    private final ObjectMapper mapper = LegacyJson.newMapper();
 
     static String systemPrompt(Language lang) {
         return """

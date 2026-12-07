@@ -20,9 +20,8 @@ public class AuthenticationConfig {
 
     @Bean
     public AuthenticationProvider authenticationProvider (){
-        DaoAuthenticationProvider daoAuthenticationProvider = new DaoAuthenticationProvider();
-        daoAuthenticationProvider.setUserDetailsService(userService);
-        return daoAuthenticationProvider;
+        // Spring Security 7: lo UserDetailsService si passa nel costruttore (setUserDetailsService rimosso)
+        return new DaoAuthenticationProvider(userService);
     }
 
     @Bean
