@@ -112,10 +112,10 @@ class AuthServiceSuperadminTest {
     }
 
     @Test
-    void expiredBillingStillReturns402() {
+    void expiredBillingNoLongerBlocksLoginVenueFallsBackToFreePlan() {
         when(userRepository.findByUsernameAndDeleted("pizzeria", false)).thenReturn(Optional.of(admin));
         agency.setBillingEndAt(OffsetDateTime.now().minusDays(1));
-        assertEquals(402, service.login("pizzeria", "pw").getData().getStatus());
+        assertEquals(200, service.login("pizzeria", "pw").getData().getStatus());
     }
 
     @Test

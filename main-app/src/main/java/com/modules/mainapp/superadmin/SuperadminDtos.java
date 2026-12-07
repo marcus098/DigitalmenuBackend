@@ -21,6 +21,13 @@ public final class SuperadminDtos {
             String activeFrom,
             String subscriptionNumber,
             String plan,
+            /** Pacchetto assegnato (FREE, SALA, COMPLETO, CUSTOM) o null per i locali nati prima dei pacchetti. */
+            String planCode,
+            /** Moduli scelti per il pacchetto CUSTOM. */
+            List<String> planModules,
+            /** Pacchetto e moduli in vigore adesso, dopo prova e scadenze. */
+            String effectivePlan,
+            List<String> effectiveModules,
             String subscriptionStatus,
             boolean trial,
             String trialEndAt,
@@ -66,6 +73,8 @@ public final class SuperadminDtos {
         private String activeFrom;
         private String subscriptionNumber;
         private String plan;
+        private String planCode;
+        private List<String> planModules;
         private String subscriptionStatus;
         private Boolean trial;
         private String trialEndAt;
@@ -77,6 +86,10 @@ public final class SuperadminDtos {
         public void setSubscriptionNumber(String subscriptionNumber) { this.subscriptionNumber = subscriptionNumber; }
         public String getPlan() { return plan; }
         public void setPlan(String plan) { this.plan = plan; }
+        public String getPlanCode() { return planCode; }
+        public void setPlanCode(String planCode) { this.planCode = planCode; }
+        public List<String> getPlanModules() { return planModules; }
+        public void setPlanModules(List<String> planModules) { this.planModules = planModules; }
         public String getSubscriptionStatus() { return subscriptionStatus; }
         public void setSubscriptionStatus(String subscriptionStatus) { this.subscriptionStatus = subscriptionStatus; }
         public Boolean getTrial() { return trial; }

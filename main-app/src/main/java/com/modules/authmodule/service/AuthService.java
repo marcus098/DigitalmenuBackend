@@ -1,6 +1,7 @@
 package com.modules.authmodule.service;
 
 import com.modules.authmodule.model.AgencyJpa;
+import com.modules.authmodule.model.subscription.PlanCode;
 import com.modules.authmodule.model.User;
 import com.modules.authmodule.model.superadmin.AgencyAdminInfoJpa;
 import com.modules.authmodule.repository.superadmin.AgencyAdminInfoRepository;
@@ -48,6 +49,10 @@ public class AuthService {
 
     @Autowired
     private AgencyRepository agencyRepository;
+    /** Giorni di prova con tutti i moduli per chi si registra da solo. */
+    @Value("${app.subscription.trial-days:30}")
+    private int trialDays;
+
     @Value("${client.url}")
     private String CLIENT_BASE_URL;
     @Autowired
@@ -318,6 +323,12 @@ public class AuthService {
             // originalName = nome del locale come digitato nel form (visualizzato), name = slug univoco per gli URL
             String displayName = signupAgency.getLocalname().trim();
             AgencyJpa agency = new AgencyJpa(displayName, localname, utilities.generateOtpEmailCode(), utilities.generateOtpEmailCode());
+            // Nuovo locale: prova con tutti i moduli, poi scende da solo al pacchetto gratuito (nessun blocco).
+            OffsetDateTime trialEnd = OffsetDateTime.now().plusDays(trialDays);
+            agency.setPlanCode(PlanCode.FREE.name());
+            agency.setTrial(true);
+            agency.setTrialEndAt(trialEnd);
+            agency.setBillingEndAt(trialEnd);
             agency = agencyRepository.save(agency);
 
             String optEmail = utilities.generateOtpEmailCode();

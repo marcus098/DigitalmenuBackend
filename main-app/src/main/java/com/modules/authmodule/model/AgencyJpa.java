@@ -16,6 +16,10 @@ public class AgencyJpa extends Agency {
     /** Prepagamento online obbligatorio per gli ordini da asporto / al tavolo (null = false). */
     private Boolean prepaymentTakeaway;
     private Boolean prepaymentTable;
+    /** Pacchetto commerciale (PlanCode). null = locale creato prima dei pacchetti: tutto attivo come allora. */
+    private String planCode;
+    /** Moduli del pacchetto CUSTOM, nomi di AppModule separati da virgola. */
+    private String planModules;
 
     public AgencyJpa(){
         super();
@@ -194,6 +198,24 @@ public class AgencyJpa extends Agency {
 
     public void setPrepaymentTable(Boolean prepaymentTable) {
         this.prepaymentTable = prepaymentTable;
+    }
+
+    @Column(name = "plan_code", length = 16)
+    public String getPlanCode() {
+        return planCode;
+    }
+
+    public void setPlanCode(String planCode) {
+        this.planCode = planCode;
+    }
+
+    @Column(name = "plan_modules", length = 100)
+    public String getPlanModules() {
+        return planModules;
+    }
+
+    public void setPlanModules(String planModules) {
+        this.planModules = planModules;
     }
 
     @Override

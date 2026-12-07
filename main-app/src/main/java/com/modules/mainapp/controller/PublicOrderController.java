@@ -1,5 +1,7 @@
 package com.modules.mainapp.controller;
 
+import com.modules.authmodule.model.subscription.AppModule;
+import com.modules.mainapp.entitlement.EntitlementService;
 import com.modules.authmodule.repository.UserRepository;
 import com.modules.deliverymodule.otp.OtpService;
 import com.modules.deliverymodule.service.DeliveryOrderService;
@@ -36,6 +38,9 @@ public class PublicOrderController {
     @Autowired
     private OtpService otpService;
 
+    @Autowired
+    private EntitlementService entitlementService;
+
     @PostMapping("/orders/insert")
     public ResponseEntity<?> insertClientOrder(
             @RequestBody AddComandClient request,
@@ -50,6 +55,7 @@ public class PublicOrderController {
             return ResponseEntity.status(400).body(Map.of("message", "Payload non valido"));
         }
 
+        entitlementService.requireForTable(request.getTableId(), AppModule.SALA);
         try {
             OrderComandService.CreationResult created = orderComandService.addOrderFromClient(request);
             if (created == null) return ResponseEntity.status(500).body(Map.of("message", "Errore nella creazione dell'ordine"));

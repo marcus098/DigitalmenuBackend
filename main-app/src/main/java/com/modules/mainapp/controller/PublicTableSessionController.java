@@ -1,5 +1,7 @@
 package com.modules.mainapp.controller;
 
+import com.modules.authmodule.model.subscription.AppModule;
+import com.modules.mainapp.entitlement.EntitlementService;
 import com.modules.ordermodule.request.AddComandOrder;
 import com.modules.ordermodule.service.TableSessionService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +18,9 @@ public class PublicTableSessionController {
 
     @Autowired
     private TableSessionService tableSessionService;
+
+    @Autowired
+    private EntitlementService entitlementService;
 
     @GetMapping("/table/{tableId}")
     public ResponseEntity<?> getTable(
@@ -35,6 +40,7 @@ public class PublicTableSessionController {
                 || req.getClientSessionId().isBlank() || req.getCode() == null) {
             return ResponseEntity.status(400).body(Map.of("error", "INVALID_PAYLOAD"));
         }
+        entitlementService.requireForTable(req.getTableId(), AppModule.SALA);
         Map<String, Object> resp = tableSessionService.join(req.getTableId(), req.getCode(),
                 req.getLocalname(), req.getClientSessionId());
         int status = TableSessionService.extractStatus(resp);

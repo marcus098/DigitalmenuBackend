@@ -55,7 +55,11 @@ client.url=https://app.example.com
 app.frontend.url=https://app.example.com
 app.frontend-base-url=https://app.example.com
 app.public-base-url=https://api.example.com
+# Con i siti dei locali su sottodominio aggiungi il pattern, es. https://app.example.com,https://*.example.com
 app.cors.allowed-origins=https://app.example.com
+
+# Giorni di prova con tutti i moduli per chi si registra da solo; poi il locale scende al pacchetto gratuito.
+app.subscription.trial-days=30
 
 # SMTP (Gmail: usa una "password per le app", non la password dell'account)
 spring.mail.host=smtp.gmail.com

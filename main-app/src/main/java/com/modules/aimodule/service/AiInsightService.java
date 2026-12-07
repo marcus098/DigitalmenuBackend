@@ -8,6 +8,7 @@ import com.modules.aimodule.model.InsightKind;
 import com.modules.aimodule.model.InsightStatus;
 import com.modules.aimodule.repository.AiInsightRepository;
 import com.modules.aimodule.service.InsightFacts.Highlight;
+import com.modules.authmodule.model.subscription.AppModule;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.common.utilities.BusinessTime;
 import com.modules.translationmodule.ai.OllamaClient;
@@ -30,6 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 @Service
 public class AiInsightService {
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.modules.mainapp.entitlement.EntitlementService entitlementService;
 
     /** Intervallo minimo tra due richieste di aggiornamento dello stesso tipo per locale. */
     static final Duration REFRESH_INTERVAL = Duration.ofMinutes(10);
@@ -289,6 +293,8 @@ public class AiInsightService {
                 continue;
             }
             for (long idAgency : agencies) {
+                // il riepilogo è del modulo AI: niente lavoro per i locali che non l'hanno nel pacchetto
+                if (entitlementService != null && !entitlementService.agencyHas(idAgency, AppModule.AI)) continue;
                 String key = key(idAgency, kind);
                 try {
                     // Un READY generato prima delle 4 del giorno dopo il periodo (es. "Genera ora" a mezzanotte)

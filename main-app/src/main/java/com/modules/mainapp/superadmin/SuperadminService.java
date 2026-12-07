@@ -9,6 +9,9 @@ import com.modules.authmodule.repository.superadmin.AgencyAdminInfoRepository;
 import com.modules.authmodule.repository.superadmin.AgencyNoteRepository;
 import com.modules.authmodule.repository.superadmin.SuperadminAuditRepository;
 import com.modules.authmodule.service.AuthService;
+import com.modules.authmodule.model.subscription.AppModule;
+import com.modules.authmodule.model.subscription.Entitlements;
+import com.modules.authmodule.model.subscription.PlanCode;
 import com.modules.authmodule.service.SubscriptionRules;
 import com.modules.common.dto.UserDto;
 import com.modules.common.logs.errorlog.ErrorLog;
@@ -143,6 +146,23 @@ public class SuperadminService {
         OffsetDateTime billingEndAt = parseDateTime(body.getBillingEndAt(), "billingEndAt");
         String subscriptionNumber = cleanText(body.getSubscriptionNumber(), "subscriptionNumber");
         String plan = cleanText(body.getPlan(), "plan");
+        // planCode assente o vuoto = locale senza pacchetto assegnato (tutto attivo, come prima dei pacchetti)
+        PlanCode planCode = PlanCode.parse(body.getPlanCode());
+        if (planCode == null && body.getPlanCode() != null && !body.getPlanCode().isBlank()) {
+            throw badRequest("planCode non valido: usa FREE, SALA, COMPLETO o CUSTOM");
+        }
+        Set<AppModule> planModules = EnumSet.noneOf(AppModule.class);
+        if (planCode == PlanCode.CUSTOM && body.getPlanModules() != null) {
+            for (String m : body.getPlanModules()) {
+                try {
+                    planModules.add(AppModule.valueOf(m.trim().toUpperCase(Locale.ROOT)));
+                } catch (RuntimeException e) {
+                    throw badRequest("modulo non valido: " + m);
+                }
+            }
+        }
+        String planCodeValue = planCode != null ? planCode.name() : null;
+        String planModulesValue = SubscriptionRules.formatModules(planModules);
 
         AgencyJpa agency = findAgency(idAgency);
         AgencyAdminInfoJpa existing = adminInfoRepository.findById(idAgency).orElse(null);
@@ -156,10 +176,14 @@ public class SuperadminService {
         diffField(diff, "activeFrom", info.getActiveFrom(), activeFrom);
         diffField(diff, "subscriptionNumber", info.getSubscriptionNumber(), subscriptionNumber);
         diffField(diff, "plan", info.getPlan(), plan);
+        diffField(diff, "planCode", agency.getPlanCode(), planCodeValue);
+        diffField(diff, "planModules", agency.getPlanModules(), planModulesValue);
 
         agency.setTrial(body.getTrial());
         agency.setTrialEndAt(trialEndAt);
         agency.setBillingEndAt(billingEndAt);
+        agency.setPlanCode(planCodeValue);
+        agency.setPlanModules(planModulesValue);
         agencyRepository.save(agency);
 
         info.setSubscriptionStatus(status);
@@ -281,6 +305,7 @@ public class SuperadminService {
             OrderStatsProvider.AgencyOrderStats os = orders.get(id);
             String phone = a.getPhone() != null && !a.getPhone().isBlank() ? a.getPhone()
                     : admin != null ? admin.getPhoneNumber() : null;
+            Entitlements entitlements = SubscriptionRules.entitlements(a, now);
             out.add(new AgencySummary(
                     id,
                     a.getName(),
@@ -292,6 +317,10 @@ public class SuperadminService {
                     info != null && info.getActiveFrom() != null ? info.getActiveFrom().toString() : null,
                     info != null ? info.getSubscriptionNumber() : null,
                     info != null ? info.getPlan() : null,
+                    a.getPlanCode(),
+                    moduleNames(SubscriptionRules.parseModules(a.getPlanModules())),
+                    entitlements.plan().name(),
+                    moduleNames(entitlements.modules()),
                     SubscriptionRules.effectiveStatus(a, info).name(),
                     a.isTrial(),
                     iso(a.getTrialEndAt()),
@@ -375,6 +404,10 @@ public class SuperadminService {
 
     private static String abbreviate(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max) + "...";
+    }
+
+    private static List<String> moduleNames(Set<AppModule> modules) {
+        return modules.stream().map(AppModule::name).sorted().toList();
     }
 
     static SubscriptionStatus parseStatus(String value) {
