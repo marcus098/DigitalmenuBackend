@@ -7,7 +7,7 @@
 #define WIFI_PASSWORD  "PasswordWiFi"
 
 // Server e token della stampante "Bridge ESC/POS" creata in dashboard
-#define SERVER_URL     "https://menu.axiomgroup.it"
+#define SERVER_URL     "https://dineup.axiomgroup.it"
 #define DEVICE_TOKEN   "INCOLLA-QUI-IL-TOKEN-DELLA-DASHBOARD"
 
 // Stampante di rete ESC/POS (IP fisso, porta RAW)
