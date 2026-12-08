@@ -36,6 +36,9 @@ public class JwtRequestFilter extends OncePerRequestFilter {
     @Lazy
     @Autowired(required = false)
     private ImpersonationHooks impersonationHooks;
+    @Lazy
+    @Autowired(required = false)
+    private SsoSessionChecker ssoSessions;
 
 
     //public JwtRequestFilter(HandlerExceptionResolver handlerExceptionResolver, UserService userService, JwtService jwtService) {
@@ -63,6 +66,15 @@ public class JwtRequestFilter extends OncePerRequestFilter {
                 UserDto userDto = userService.loadUserByEmail(email);
                 if (jwtService.isTokenValid(jwt, userDto)) {
                     Claims claims = jwtService.extractAll(jwt);
+                    JwtService.SsoClaims sso = JwtService.ssoClaims(claims);
+                    // Token dell'accesso con Account Axiom: vale solo finché la sessione SSO è attiva
+                    // (uscita dall'app, logout da Account Axiom, scadenza).
+                    if (sso != null && (ssoSessions == null || !ssoSessions.isActive(sso.sessionId(), userDto.getId(), sso.sid()))) {
+                        ErrorLog.logger.info("Token SSO rifiutato (sessione {} non attiva) su {} {}", sso.sessionId(), request.getMethod(), request.getRequestURI());
+                        SecurityContextHolder.clearContext();
+                        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                        return;
+                    }
                     CustomUserDetails userDetails;
                     if (JwtService.isImpersonation(claims)) {
                         // Token emesso da un superadmin: valido solo finché il superadmin esiste ed è ancora tale.

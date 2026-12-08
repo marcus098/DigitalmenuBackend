@@ -26,6 +26,7 @@ import com.modules.common.responses.DataResponse;
 import com.modules.common.utilities.Utilities;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
 import com.modules.servletconfiguration.security.JwtService;
+import com.modules.servletconfiguration.security.SsoSessionChecker;
 import io.jsonwebtoken.Claims;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -73,6 +74,9 @@ public class AuthService {
     private WaiterUtils waiterUtils;
     @Autowired
     private AgencyAdminInfoRepository agencyAdminInfoRepository;
+    /** Sessioni dell'accesso con Account Axiom (rinnovo dei token SSO). */
+    @Autowired(required = false)
+    private SsoSessionChecker ssoSessions;
 
     AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder) {
         this.userRepository = userRepository;
@@ -92,8 +96,10 @@ public class AuthService {
             Claims claims = jwtService.extractAll(token);
             boolean impersonation = JwtService.isImpersonation(claims);
 
+            JwtService.SsoClaims sso = JwtService.ssoClaims(claims);
+
             if (isSuperadmin(userDetails)) {
-                String newToken = jwtService.isTokenExpiringSoon(token) ? jwtService.generateToken(userDto) : "";
+                String newToken = jwtService.isTokenExpiringSoon(token) ? renewedToken(userDto, sso) : "";
                 return superadminResponse(userDetails, newToken, !newToken.isEmpty());
             }
 
@@ -107,7 +113,7 @@ public class AuthService {
             // I token di impersonazione non vengono MAI rinnovati (durata fissa 60 minuti).
             String newToken = "";
             if (!impersonation && jwtService.isTokenExpiringSoon(token)) {
-                newToken = jwtService.generateToken(userDto);
+                newToken = renewedToken(userDto, sso);
             }
             long days = 0;
             // Crea una risposta che includa un eventuale nuovo token
@@ -124,6 +130,21 @@ public class AuthService {
             ErrorLog.logger.error("Errore checkToken per utente {}", e.getMessage(), e);
             return null;
         }
+    }
+
+    /**
+     * Token rinnovato da /api/user/check. Un token dell'accesso con Account Axiom resta legato alla stessa sessione
+     * SSO, che si allunga fino alla nuova scadenza; se la sessione non è più attiva non si rinnova ("").
+     */
+    private String renewedToken(UserDto userDto, JwtService.SsoClaims sso) {
+        if (sso == null) {
+            return jwtService.generateToken(userDto);
+        }
+        String token = jwtService.generateSsoToken(userDto, sso);
+        if (ssoSessions == null || !ssoSessions.extend(sso.sessionId(), jwtService.extractExpiration(token).toInstant())) {
+            return "";
+        }
+        return token;
     }
 
     private int check(boolean emailConfirmed, String role, boolean trial, OffsetDateTime endAt) {
@@ -247,19 +268,7 @@ public class AuthService {
             if (!passwordEncoder.matches(password, user.getPassword()))
                 return new DataResponse<>("", new AuthResponse(401, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
 
-            if(!user.isEmailConfirmed()){
-                String resendOtp = utilities.generateOtpEmailCode();
-                user.setGeneralOtp(resendOtp);
-                userRepository.save(user);
-                return new DataResponse<>("", new AuthResponse(408, resendOtp, user.getId().toString(), "-1", "-1", "-1", -1, false, null, NO_CHECK));
-            }
-
-            // Camerieri e rider entrano solo dopo l'approvazione del titolare
-            if (isInvitedStaff(user.getRole()) && !user.isGeneralConfirmed()) {
-                return new DataResponse<>("", new AuthResponse(406, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
-            }
-
-            return loginResponse(user);
+            return authenticatedLogin(user, null);
 
         } catch (Exception e) {
             ErrorLog.logger.error("Errore login utente con username o email " + username, e);
@@ -268,14 +277,41 @@ public class AuthService {
     }
 
     /**
-     * Risposta di un login riuscito per un utente già identificato (oggi dopo il controllo della password in
-     * {@link #login}; riutilizzabile per altri metodi di accesso, es. SSO): superadmin senza locale, 402 se il locale
+     * Login di un utente già identificato (password verificata in {@link #login}, oppure accesso con Account Axiom):
+     * 408 se l'email non è confermata (nuovo codice), 406 per camerieri e rider non ancora approvati dal titolare,
+     * altrimenti {@link #loginResponse(User, JwtService.SsoClaims)}. Stessa risposta per entrambi i metodi di accesso.
+     *
+     * @param sso sessione dell'accesso con Account Axiom da legare al token, null per il login con password
+     */
+    public DataResponse<AuthResponse> authenticatedLogin(User user, JwtService.SsoClaims sso) {
+        if (!user.isEmailConfirmed()) {
+            String resendOtp = utilities.generateOtpEmailCode();
+            user.setGeneralOtp(resendOtp);
+            userRepository.save(user);
+            return new DataResponse<>("", new AuthResponse(408, resendOtp, user.getId().toString(), "-1", "-1", "-1", -1, false, null, NO_CHECK));
+        }
+
+        // Camerieri e rider entrano solo dopo l'approvazione del titolare
+        if (isInvitedStaff(user.getRole()) && !user.isGeneralConfirmed()) {
+            return new DataResponse<>("", new AuthResponse(406, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
+        }
+
+        return loginResponse(user, sso);
+    }
+
+    /**
+     * Risposta di un login riuscito per un utente già identificato: superadmin senza locale, 402 se il locale
      * è bloccato, altrimenti nuovo token e dati del locale. Le eccezioni (es. locale inesistente) arrivano al chiamante.
      */
     public DataResponse<AuthResponse> loginResponse(User user) {
+        return loginResponse(user, null);
+    }
+
+    /** Come {@link #loginResponse(User)}; con {@code sso} il token è legato a quella sessione di Account Axiom. */
+    public DataResponse<AuthResponse> loginResponse(User user, JwtService.SsoClaims sso) {
         if (isSuperadmin(user)) {
             // Nessun locale: niente lookup agency né controllo abbonamento.
-            String accessToken = jwtService.generateToken(toDto(user));
+            String accessToken = newToken(user, sso);
             ErrorLog.logger.info("Login superadmin OK per utente {}", user.getId());
             return new DataResponse<>(accessToken, superadminResponse(user, accessToken, true));
         }
@@ -285,11 +321,15 @@ public class AuthService {
             return new DataResponse<>("", new AuthResponse(402, "-1", "-1", "-1", "-1", "-1", -1, false, null, NO_CHECK));
         }
 
-        String accessToken = jwtService.generateToken(toDto(user));
+        String accessToken = newToken(user, sso);
         long days = daysUntilExpiry(accessToken);
         ErrorLog.logger.info("Login OK per utente {} (agency {})", user.getId(), user.getIdAgency());
         int value = check(user.isEmailConfirmed(), user.getRole(), agencyJpa.isTrial(), agencyJpa.getBillingEndAt());
         return new DataResponse<>(accessToken, new AuthResponse(200, agencyJpa.getName(), user.getName(), user.getSurname(), user.getEmail(), accessToken, user.getIdAgency(), true, Math.abs(days), value));
+    }
+
+    private String newToken(User user, JwtService.SsoClaims sso) {
+        return sso == null ? jwtService.generateToken(toDto(user)) : jwtService.generateSsoToken(toDto(user), sso);
     }
 
     /*

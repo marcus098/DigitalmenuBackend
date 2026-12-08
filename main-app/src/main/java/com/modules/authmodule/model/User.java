@@ -68,6 +68,13 @@ public class User implements UserDetails {
 
     private String surname;
 
+    /**
+     * "sub" dell'Account Axiom (Keycloak) collegato all'utente, null se mai collegato. Si collega al primo accesso
+     * con Account Axiom (stessa email verificata) e si azzera quando l'utente viene eliminato.
+     */
+    @Column(name = "sso_subject", unique = true)
+    private String ssoSubject;
+
     public User() {
 
     }
@@ -88,6 +95,14 @@ public class User implements UserDetails {
         this.name = name;
         this.surname = surname;
         this.generalConfirmed = generalConfirmed;
+    }
+
+    public String getSsoSubject() {
+        return ssoSubject;
+    }
+
+    public void setSsoSubject(String ssoSubject) {
+        this.ssoSubject = ssoSubject;
     }
 
     public boolean isGeneralConfirmed() {

@@ -19,7 +19,8 @@ import java.util.function.Function;
  * leggibili anche dalla versione precedente e da webflux): chiave {@code jwt.application.key}, firma HS256
  * ({@code axiom.auth.jwt.force-hs256=true}), subject = USERNAME, claim {@code email} e {@code id}, più
  * {@code imp}/{@code impBy}/{@code impByEmail} per l'impersonazione. Nessun claim "roles"/"role"/"tv"
- * (vedi LegacyPropertiesEnvironmentPostProcessor in common).
+ * (vedi LegacyPropertiesEnvironmentPostProcessor in common). I token dell'accesso con Account Axiom hanno in più
+ * {@code sso_session} e {@code sso_sid}: valgono solo finché la sessione SSO non è revocata (JwtRequestFilter).
  */
 @Service
 public class JwtService {
@@ -30,6 +31,14 @@ public class JwtService {
     public static final String CLAIM_IMP_BY_EMAIL = "impByEmail";
     /** Durata fissa dei token di impersonazione: mai rinnovati da /api/user/check. */
     public static final long IMPERSONATION_EXPIRATION_MS = 60L * 60 * 1000;
+
+    /** Claim dei token dell'accesso con Account Axiom: id della riga sso_session e "sid" della sessione Keycloak. */
+    public static final String CLAIM_SSO_SESSION = "sso_session";
+    public static final String CLAIM_SSO_SID = "sso_sid";
+
+    /** Sessione SSO a cui è legato un token. */
+    public record SsoClaims(long sessionId, String sid) {
+    }
 
     /** Nessun ruolo nel token: il ruolo si legge dal database a ogni richiesta. */
     private static final List<String> NO_ROLES = List.of();
@@ -69,6 +78,32 @@ public class JwtService {
         extra.put(CLAIM_IMP_BY, superadminId);
         extra.put(CLAIM_IMP_BY_EMAIL, superadminEmail);
         return builToken(user, extra, IMPERSONATION_EXPIRATION_MS);
+    }
+
+    /** Token dell'accesso con Account Axiom: stessi claim del login con password più la sessione SSO. */
+    public String generateSsoToken(UserDto user, SsoClaims sso) {
+        Map<String, Object> extra = baseClaims(user);
+        extra.put(CLAIM_SSO_SESSION, sso.sessionId());
+        extra.put(CLAIM_SSO_SID, sso.sid());
+        return generateToken(user, extra);
+    }
+
+    /** Sessione SSO dei claim, o null per i token del login con password (e dell'impersonazione). */
+    public static SsoClaims ssoClaims(Claims claims) {
+        if (claims == null) {
+            return null;
+        }
+        Object session = claims.get(CLAIM_SSO_SESSION);
+        Object sid = claims.get(CLAIM_SSO_SID);
+        if (!(session instanceof Number n) || sid == null || sid.toString().isBlank()) {
+            return null;
+        }
+        return new SsoClaims(n.longValue(), sid.toString());
+    }
+
+    /** Sessione SSO del token (firma e scadenza verificate), o null se il token non è di un accesso SSO. */
+    public SsoClaims extractSso(String token) {
+        return ssoClaims(extractAll(token));
     }
 
     public static boolean isImpersonation(Claims claims) {

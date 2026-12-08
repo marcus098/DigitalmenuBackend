@@ -191,3 +191,15 @@ app.login.attempts.captcha-after-account-failures=5
 # Blocco temporaneo (429): per IP sempre; per account solo se la richiesta non ha un captcha valido
 app.login.attempts.block-after-ip-failures=30
 app.login.attempts.block-after-account-failures=10
+
+# ── Accedi con Account Axiom (SSO Keycloak, docs/SSO.md) ─────────────────────
+# Spento di default. Di solito si attiva con le variabili d'ambiente del compose (AXIOM_SSO_ENABLED, AXIOM_SSO_ISSUER,
+# AXIOM_SSO_CLIENT_ID, AXIOM_SSO_CLIENT_SECRET, AXIOM_SSO_REDIRECT_URI, AXIOM_SSO_WEB_URL); se le scrivi qui, queste
+# hanno la precedenza sulle variabili. Il secret NON va mai committato.
+#app.sso.enabled=true
+#app.sso.issuer=https://account.axiomgroup.it/realms/axiom
+#app.sso.client-id=digitalmenu
+#app.sso.client-secret=REPLACE_ME
+#app.sso.redirect-uri=https://dineup.axiomgroup.it/api/auth/public/sso/callback
+# Sito a cui tornare dopo l'accesso. Vuoto = client.url
+#app.sso.web-url=https://dineup.axiomgroup.it

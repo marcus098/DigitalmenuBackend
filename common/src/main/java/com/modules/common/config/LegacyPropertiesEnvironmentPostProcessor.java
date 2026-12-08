@@ -71,7 +71,17 @@ public class LegacyPropertiesEnvironmentPostProcessor implements EnvironmentPost
         if (env.containsProperty("jwt.application.jwt_expiration_check")) {
             props.put("axiom.auth.jwt.renewal-threshold-ms", "${jwt.application.jwt_expiration_check}");
         }
-        // Accesso con Account Axiom (SSO): non ancora attivo in questo progetto
+        // ---- Accesso con "Account Axiom" (Keycloak, solo main-app; docs/SSO.md) ----
+        // Spento finché il container non riceve AXIOM_SSO_ENABLED=true con issuer, client secret e redirect URI.
+        // Le app.sso.* impostate nei file hanno la precedenza.
+        props.put("app.sso.enabled", "${AXIOM_SSO_ENABLED:false}");
+        props.put("app.sso.issuer", "${AXIOM_SSO_ISSUER:}");
+        props.put("app.sso.client-id", "${AXIOM_SSO_CLIENT_ID:digitalmenu}");
+        props.put("app.sso.client-secret", "${AXIOM_SSO_CLIENT_SECRET:}");
+        props.put("app.sso.redirect-uri", "${AXIOM_SSO_REDIRECT_URI:}");
+        props.put("app.sso.web-url", "${AXIOM_SSO_WEB_URL:}");
+        props.put("app.sso.allow-insecure-http", "${AXIOM_SSO_ALLOW_INSECURE_HTTP:false}");
+        // Client PKCE pubblico dello starter (AxiomSsoClient) non usato: l'SSO passa da app.sso.* (SsoConfig)
         props.put("axiom.auth.sso.enabled", "false");
 
         // ---- axiom-security-starter (solo main-app) ----

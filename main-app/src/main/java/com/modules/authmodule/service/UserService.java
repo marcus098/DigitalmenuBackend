@@ -98,6 +98,8 @@ public class UserService implements UserDetailsService {
 
             user.setDeleted(true);
             user.setDeletedAt(OffsetDateTime.now());
+            // Account Axiom scollegato: un nuovo utente con la stessa identità potrà collegarsi di nuovo
+            user.setSsoSubject(null);
             // todo gestire i log su mongodb
             // todo inviare email post eliminazione
             return 200;
@@ -333,6 +335,7 @@ public class UserService implements UserDetailsService {
                 .orElseThrow();
         user.setDeletedAt(OffsetDateTime.now());
         user.setDeleted(true);
+        user.setSsoSubject(null);
         String oldEmail = user.getEmail();
         String oldName = user.getName();
         user.setEmail("deleted_" + user.getEmail() + "_" + OffsetDateTime.now());

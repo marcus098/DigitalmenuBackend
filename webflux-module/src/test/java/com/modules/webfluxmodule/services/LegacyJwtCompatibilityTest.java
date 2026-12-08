@@ -1,11 +1,17 @@
 package com.modules.webfluxmodule.services;
 
 import com.axiomgroup.auth.config.AxiomAuthAutoConfiguration;
+import com.axiomgroup.auth.jwt.AxiomJwtService;
 import com.modules.webfluxmodule.models.db.Users;
 import io.jsonwebtoken.ExpiredJwtException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -37,6 +43,30 @@ class LegacyJwtCompatibilityTest {
         assertTrue(jwt.isTokenValid(LEGACY_TOKEN, user));
         user.setUsername("altro");
         assertFalse(jwt.isTokenValid(LEGACY_TOKEN, user));
+    }
+
+    @Autowired
+    AxiomJwtService axiomJwt;
+
+    /**
+     * Token dell'accesso con Account Axiom emesso da main-app: stessi claim più sso_session e sso_sid, accettato dalla
+     * SSE. La revoca della sessione SSO non è controllata qui (solo main-app): la SSE si chiude al più alla scadenza
+     * del token o quando il client esce (docs/SSO.md).
+     */
+    @Test
+    void ssoTokenIsAccepted() {
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("email", "owner@pizzeria.it");
+        claims.put("id", 42L);
+        claims.put("sso_session", 7L);
+        claims.put("sso_sid", "kc-session-1");
+        String token = axiomJwt.generateToken("pizzeria_da_mario", List.of(), 0, claims,
+                new Date(System.currentTimeMillis() + 3_600_000));
+        assertEquals("owner@pizzeria.it", jwt.extractEmail(token));
+        assertEquals(42L, jwt.extractUserID(token));
+        Users user = new Users();
+        user.setUsername("pizzeria_da_mario");
+        assertTrue(jwt.isTokenValid(token, user));
     }
 
     @Test

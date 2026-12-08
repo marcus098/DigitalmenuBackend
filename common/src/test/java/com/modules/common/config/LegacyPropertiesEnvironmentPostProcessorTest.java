@@ -74,6 +74,36 @@ class LegacyPropertiesEnvironmentPostProcessorTest {
     }
 
     @Test
+    void ssoIsOffByDefault() {
+        StandardEnvironment env = env(Map.of(), Map.of());
+        assertEquals("false", env.getProperty("app.sso.enabled"));
+        assertEquals("digitalmenu", env.getProperty("app.sso.client-id"));
+        assertEquals("", env.getProperty("app.sso.issuer"));
+        assertEquals("", env.getProperty("app.sso.client-secret"));
+        assertEquals("", env.getProperty("app.sso.web-url"));
+        assertEquals("false", env.getProperty("axiom.auth.sso.enabled"));
+    }
+
+    @Test
+    void ssoFromDockerComposeEnvVars() {
+        StandardEnvironment env = env(Map.of(), Map.of(
+                "AXIOM_SSO_ENABLED", "true",
+                "AXIOM_SSO_ISSUER", "https://account.axiomgroup.it/realms/axiom",
+                "AXIOM_SSO_CLIENT_SECRET", "s3cret",
+                "AXIOM_SSO_REDIRECT_URI", "https://dineup.axiomgroup.it/api/auth/public/sso/callback",
+                "AXIOM_SSO_WEB_URL", "https://dineup.axiomgroup.it"));
+        assertEquals("true", env.getProperty("app.sso.enabled"));
+        assertEquals("https://account.axiomgroup.it/realms/axiom", env.getProperty("app.sso.issuer"));
+        assertEquals("digitalmenu", env.getProperty("app.sso.client-id"));
+        assertEquals("s3cret", env.getProperty("app.sso.client-secret"));
+        assertEquals("https://dineup.axiomgroup.it/api/auth/public/sso/callback", env.getProperty("app.sso.redirect-uri"));
+        assertEquals("https://dineup.axiomgroup.it", env.getProperty("app.sso.web-url"));
+        // Nei file: vince sulle variabili mappate
+        StandardEnvironment fromFile = env(Map.of("app.sso.client-id", "altro"), Map.of("AXIOM_SSO_CLIENT_ID", "x"));
+        assertEquals("altro", fromFile.getProperty("app.sso.client-id"));
+    }
+
+    @Test
     void explicitPropertiesWinOverDefaults() {
         StandardEnvironment env = env(Map.of("spring.jackson.use-jackson2-defaults", "false"), Map.of());
         assertEquals("false", env.getProperty("spring.jackson.use-jackson2-defaults"));

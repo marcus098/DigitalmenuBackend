@@ -41,6 +41,10 @@ public class SecurityConf {
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .authorizeHttpRequests(authorize -> authorize
+                        // Accesso con Account Axiom (SSO): pubblici; il logout invece richiede il Bearer.
+                        // Le regole più specifiche vanno prima di "/api/auth/**" (SSE di webflux, pubblico qui).
+                        .requestMatchers("/api/auth/public/**").permitAll()
+                        .requestMatchers("/api/auth/logout").authenticated()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers("/api/login").permitAll()
                         .requestMatchers("/api/public/**").permitAll()

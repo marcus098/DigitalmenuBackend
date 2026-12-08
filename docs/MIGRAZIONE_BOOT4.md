@@ -66,6 +66,13 @@ emessi restano validi e i dati cifrati già salvati si leggono senza migrazioni.
 - [ ] Rollback: rimettere le immagini precedenti. Token e chiavi cifrate scritti dalla nuova versione sono nel
       formato vecchio, quindi leggibili anche dalla versione precedente.
 
+## Accedi con Account Axiom (SSO)
+
+Nuovo, **spento di default** (nessun effetto finché il container non riceve `AXIOM_SSO_ENABLED=true` e le altre
+`AXIOM_SSO_*`). Endpoint, regole di collegamento degli account, variabili per locale/staging/produzione e verifica in
+[SSO.md](SSO.md). All'avvio Hibernate aggiunge `users.sso_subject` e la tabella `sso_session` (nessuna migrazione).
+Il mapping `AXIOM_SSO_*` → `app.sso.*` sta in `LegacyPropertiesEnvironmentPostProcessor`.
+
 ## Librerie axiom-common
 
 I servizi del progetto mantengono le stesse firme e delegano agli starter (nessun chiamante modificato).

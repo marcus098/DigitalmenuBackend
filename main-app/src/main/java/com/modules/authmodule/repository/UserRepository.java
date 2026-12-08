@@ -19,6 +19,12 @@ public interface UserRepository extends JpaRepository<User, Long> {
     List<User> findAllByIdAgencyAndDeletedAndRole(long idAgency, boolean deleted, String role);
     Optional<User> findByIdAndGeneralOtpAndEmailConfirmedAndDeleted(long id, String otp, boolean confirmed, boolean deleted);
 
+    // ── accesso con Account Axiom (SSO) ──
+    /** Utente collegato a quel "sub" di Keycloak (anche eliminato: il chiamante controlla). */
+    Optional<User> findBySsoSubject(String ssoSubject);
+    /** Utenti con questa email ignorando maiuscole/minuscole, anche eliminati (collegamento SSO). */
+    List<User> findAllByEmailIgnoreCase(String email);
+
     // ── superadmin ──
     /** Qualsiasi utente con questa email, anche eliminato (bootstrap del superadmin). */
     Optional<User> findFirstByEmail(String email);
