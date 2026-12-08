@@ -34,14 +34,16 @@ public class StorageConfiguration {
             @Value("${bucket.s3.region}") String region,
             @Value("${bucket.s3.accesskey}") String accessKey,
             @Value("${bucket.s3.secretkey}") String secretKey,
-            @Value("${bucket.images.name}") String defaultBucket) {
+            @Value("${bucket.images.name}") String defaultBucket,
+            // Solo per storage locali (MinIO, SeaweedFS) che non risolvono "bucket.host": in produzione resta spento
+            @Value("${bucket.s3.path-style:false}") boolean pathStyle) {
         AxiomStorageProperties props = new AxiomStorageProperties();
         props.setEndpoint(endpoint);
         props.setRegion(region);
         props.setAccessKey(accessKey);
         props.setSecretKey(secretKey);
         props.setBucketName(defaultBucket);
-        props.setPathStyleAccessEnabled(false);
+        props.setPathStyleAccessEnabled(pathStyle);
         return props;
     }
 
