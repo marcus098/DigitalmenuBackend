@@ -205,12 +205,12 @@ public class SsoService {
         requireEnabled();
         SsoCodeStore.Grant grant = codeStore.consume(code);
         if (grant == null) {
-            throw new InvalidCodeException("Codice di accesso non valido o scaduto. Riprova ad accedere con Account Axiom.");
+            throw new InvalidCodeException("Codice di accesso non valido o scaduto. Riprova ad accedere con SSO.");
         }
         User user = userRepository.findByIdAndDeleted(grant.userId(), false).orElse(null);
         if (user == null) {
             sessionService.revoke(grant.sessionId());
-            throw new InvalidCodeException("Utente non più disponibile. Riprova ad accedere con Account Axiom.");
+            throw new InvalidCodeException("Utente non più disponibile. Riprova ad accedere con SSO.");
         }
         AuthResponse auth;
         try {

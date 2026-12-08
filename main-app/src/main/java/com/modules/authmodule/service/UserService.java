@@ -100,6 +100,8 @@ public class UserService implements UserDetailsService {
             user.setDeletedAt(OffsetDateTime.now());
             // Account Axiom scollegato: un nuovo utente con la stessa identità potrà collegarsi di nuovo
             user.setSsoSubject(null);
+            // Il servizio non è transazionale: senza save la chiusura non veniva mai salvata
+            userRepository.save(user);
             // todo gestire i log su mongodb
             // todo inviare email post eliminazione
             return 200;
