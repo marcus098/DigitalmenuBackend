@@ -8,6 +8,7 @@ import com.modules.deliverymodule.service.DeliveryOrderService;
 import com.modules.deliverymodule.service.DeliverySettingsService;
 import com.modules.mainapp.config.IpRateLimiter;
 import com.modules.mainapp.request.PublicTakeawayRequest;
+import com.modules.mainapp.siteaccess.SiteAccessService;
 import com.modules.ordermodule.exception.OrderRejectedException;
 import com.modules.ordermodule.request.AddComandClient;
 import com.modules.ordermodule.service.OrderComandService;
@@ -41,6 +42,9 @@ public class PublicOrderController {
     @Autowired
     private EntitlementService entitlementService;
 
+    @Autowired
+    private SiteAccessService siteAccessService;
+
     @PostMapping("/orders/insert")
     public ResponseEntity<?> insertClientOrder(
             @RequestBody AddComandClient request,
@@ -56,6 +60,8 @@ public class PublicOrderController {
         }
 
         entitlementService.requireForTable(request.getTableId(), AppModule.SALA);
+        // sito protetto da password: il tavolo è nel corpo, l'interceptor non lo vede
+        siteAccessService.assertForTable(request.getTableId(), httpRequest);
         try {
             OrderComandService.CreationResult created = orderComandService.addOrderFromClient(request);
             if (created == null) return ResponseEntity.status(500).body(Map.of("message", "Errore nella creazione dell'ordine"));

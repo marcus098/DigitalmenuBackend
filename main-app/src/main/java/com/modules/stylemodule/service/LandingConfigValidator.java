@@ -31,7 +31,9 @@ public final class LandingConfigValidator {
 
     static final Set<String> SECTION_TYPES = Set.of(
             "hero", "about", "gallery", "features", "highlights", "testimonials", "hours", "location",
-            "reservations", "contact", "announcement", "text", "video", "categories", "ticker");
+            "reservations", "contact", "announcement", "text", "video", "categories", "ticker",
+            // dicembre 2026: formula a prezzo fisso con fasce orarie (apericena, brunch, menù pranzo…)
+            "offer");
 
     private static final Set<String> VIDEO_HOSTS = Set.of(
             "youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "www.youtube-nocookie.com",

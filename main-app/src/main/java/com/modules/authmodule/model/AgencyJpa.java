@@ -1,5 +1,6 @@
 package com.modules.authmodule.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.modules.common.model.db.Agency;
 import jakarta.persistence.*;
 
@@ -20,6 +21,8 @@ public class AgencyJpa extends Agency {
     private String planCode;
     /** Moduli del pacchetto CUSTOM, nomi di AppModule separati da virgola. */
     private String planModules;
+    /** Hash BCrypt della password del sito (anteprima riservata). null = sito pubblico. Mai esposto nelle risposte. */
+    private String sitePasswordHash;
 
     public AgencyJpa(){
         super();
@@ -216,6 +219,16 @@ public class AgencyJpa extends Agency {
 
     public void setPlanModules(String planModules) {
         this.planModules = planModules;
+    }
+
+    @JsonIgnore
+    @Column(name = "site_password_hash", length = 100)
+    public String getSitePasswordHash() {
+        return sitePasswordHash;
+    }
+
+    public void setSitePasswordHash(String sitePasswordHash) {
+        this.sitePasswordHash = sitePasswordHash;
     }
 
     @Override

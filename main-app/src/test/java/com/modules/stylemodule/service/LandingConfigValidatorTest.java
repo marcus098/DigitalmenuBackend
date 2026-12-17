@@ -98,6 +98,30 @@ class LandingConfigValidatorTest {
     }
 
     @Test
+    void offerSectionAndHeroLogoAreAccepted() {
+        // formula a prezzo fisso con fasce orarie, logo e avviso orari nell'intestazione, barra azioni
+        String json = "{\"version\":1,\"global\":{\"actionBar\":true},\"sections\":[" + """
+                { "id": "hero-1", "type": "hero", "variant": "image", "liveStatus": true, "scrim": "fade",
+                  "logo": { "src": "bucket/12/img/logo.png", "alt": "Logo" }, "logoSize": "medium" },
+                { "id": "offer-1", "type": "offer", "title": "Apericena", "price": "14 €",
+                  "priceNote": "a persona · bevande escluse", "time": "18:00–22:00",
+                  "slots": [ { "label": "Aperitivo", "start": "18:00", "end": "20:00" }, { "label": "Locale", "start": "18:00", "end": "01:00" } ],
+                  "venueHours": true, "layout": "stage", "image": { "src": "https://cdn.example.com/a.webp", "alt": "Buffet" },
+                  "buttons": [ { "label": "Prenota", "action": "reserve", "href": "" }, { "label": "Sito", "action": "link", "href": "https://example.com" } ] },
+                { "id": "g1", "type": "gallery", "lightbox": true, "items": [ { "src": "a.webp", "alt": "Sala" } ] }
+                """ + "]}";
+        assertNotNull(LandingConfigValidator.validOrNull(json));
+        assertTrue(LandingConfigValidator.SECTION_TYPES.contains("offer"));
+    }
+
+    @Test
+    void offerSectionLinksAndImagesAreChecked() {
+        assertBad(config("{\"id\":\"o\",\"type\":\"offer\",\"image\":{\"src\":\"javascript:alert(1)\"}}"), "Immagine");
+        assertBad(config("{\"id\":\"o\",\"type\":\"offer\",\"buttons\":[{\"href\":\"http://example.com\"}]}"), "https://");
+        assertBad(config("{\"id\":\"h\",\"type\":\"hero\",\"logo\":{\"src\":\"//evil.example/logo.png\"}}"), "Immagine");
+    }
+
+    @Test
     void protocolRelativeImagesAndKeyCaseTricksAreRejected() {
         assertBad(config("{\"id\":\"a\",\"type\":\"about\",\"image\":{\"src\":\"//evil.example/a.png\"}}"), "Immagine");
         assertBad(config("{\"id\":\"a\",\"type\":\"about\",\"image\":{\"src\":\" /\\\\evil.example/a.png\"}}"), "Immagine");

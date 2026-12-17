@@ -2,6 +2,7 @@ package com.modules.mainapp.superadmin;
 
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.common.responses.DataResponse;
+import com.modules.mainapp.siteaccess.SiteAccessService;
 import com.modules.mainapp.superadmin.SuperadminDtos.*;
 import com.modules.servletconfiguration.model.CustomUserDetails;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
@@ -22,10 +23,13 @@ public class SuperadminController {
 
     private final SuperadminService service;
     private final AuthenticatedUserProvider authUserProvider;
+    private final SiteAccessService siteAccessService;
 
-    public SuperadminController(SuperadminService service, AuthenticatedUserProvider authUserProvider) {
+    public SuperadminController(SuperadminService service, AuthenticatedUserProvider authUserProvider,
+                                SiteAccessService siteAccessService) {
         this.service = service;
         this.authUserProvider = authUserProvider;
+        this.siteAccessService = siteAccessService;
     }
 
     @GetMapping("/agencies")
@@ -67,6 +71,33 @@ public class SuperadminController {
     public ResponseEntity<?> impersonate(@PathVariable long id, @RequestBody(required = false) ImpersonateRequest body,
                                          HttpServletRequest request) {
         return wrap(() -> service.impersonate(id, body, actor(request)));
+    }
+
+    /** Sito protetto da password (anteprima riservata): {protected}. La password non è mai restituita. */
+    @GetMapping("/agencies/{id}/site-password")
+    public ResponseEntity<?> sitePassword(@PathVariable long id) {
+        return wrap(() -> Map.of("protected", siteAccessService.isProtected(id)));
+    }
+
+    @PutMapping("/agencies/{id}/site-password")
+    public ResponseEntity<?> setSitePassword(@PathVariable long id, @RequestBody(required = false) Map<String, String> body,
+                                             HttpServletRequest request) {
+        return wrap(() -> {
+            SuperadminService.Actor actor = actor(request);
+            siteAccessService.setPassword(id, body != null ? body.get("password") : null);
+            ErrorLog.logger.info("Superadmin {}: password del sito impostata per il locale {}", actor.id(), id);
+            return Map.of("protected", true);
+        });
+    }
+
+    @DeleteMapping("/agencies/{id}/site-password")
+    public ResponseEntity<?> clearSitePassword(@PathVariable long id, HttpServletRequest request) {
+        return wrap(() -> {
+            SuperadminService.Actor actor = actor(request);
+            siteAccessService.clearPassword(id);
+            ErrorLog.logger.info("Superadmin {}: password del sito rimossa per il locale {}", actor.id(), id);
+            return Map.of("protected", false);
+        });
     }
 
     @GetMapping("/audit")

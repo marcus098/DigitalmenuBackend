@@ -1,5 +1,6 @@
 package com.modules.webfluxmodule.controllers;
 
+import com.modules.common.siteaccess.SiteAccessToken;
 import com.modules.webfluxmodule.models.ListToExport;
 import com.modules.webfluxmodule.models.PublicComandDto;
 import com.modules.webfluxmodule.models.db.ComandReactive;
@@ -7,6 +8,7 @@ import com.modules.webfluxmodule.models.db.Users;
 import com.modules.webfluxmodule.services.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.ReactiveSecurityContextHolder;
@@ -34,17 +36,20 @@ public class AllController {
     private final AgencyService agencyService;
     private final JwtService jwtService;
     private final UserService userService;
+    private final SiteAccessGate siteAccessGate;
 
     public AllController(AllService allService,
                          NotificationSinkManager sinkManager,
                          AgencyService agencyService,
                          JwtService jwtService,
-                         UserService userService) {
+                         UserService userService,
+                         SiteAccessGate siteAccessGate) {
         this.allService = allService;
         this.sinkManager = sinkManager;
         this.agencyService = agencyService;
         this.jwtService = jwtService;
         this.userService = userService;
+        this.siteAccessGate = siteAccessGate;
     }
 
 
@@ -123,11 +128,19 @@ public class AllController {
     }
 
     @GetMapping("/public/client/getAll/{localname}")
-    public Mono<ListToExport> getAllClient(@PathVariable("localname") String localname,
-                                           @RequestParam(value = "lang", required = false) String lang) {
+    public Mono<ResponseEntity<Object>> getAllClient(@PathVariable("localname") String localname,
+                                                     @RequestParam(value = "lang", required = false) String lang,
+                                                     @RequestHeader(value = SiteAccessToken.HEADER, required = false) String siteAccess) {
         System.out.println(localname);
-        // ?lang=en: nomi di gruppi e scelte delle varianti già tradotti (il resto lo traduce il client)
-        return allService.getAll(Mono.empty(), -1L, localname, false, lang);
+        // Sito protetto da password: 401 {code: SITE_LOCKED} senza token valido (staff del locale e superadmin passano).
+        // Locale inesistente: come prima, ci pensa getAll.
+        return agencyService.findByIdAgencyOrNameAndDeleted(null, localname.strip())
+                .flatMap(agency -> siteAccessGate.isAllowed(agency, siteAccess))
+                .defaultIfEmpty(true)
+                .flatMap(allowed -> allowed
+                        // ?lang=en: nomi di gruppi e scelte delle varianti già tradotti (il resto lo traduce il client)
+                        ? allService.getAll(Mono.empty(), -1L, localname, false, lang).map(list -> ResponseEntity.ok((Object) list))
+                        : Mono.just(SiteAccessGate.lockedResponse()));
     }
 
     // Endpoint pubblici: restituiscono una vista REDATTA della comanda (niente nome/telefono/indirizzo/clientSessionId)
@@ -140,14 +153,20 @@ public class AllController {
     }
 
     @GetMapping("/public/orders/table/{tableId}")
-    public Flux<PublicComandDto> getClientOrderHistory(
+    public Mono<ResponseEntity<Object>> getClientOrderHistory(
             @PathVariable long tableId,
-            @RequestParam String localname
+            @RequestParam String localname,
+            @RequestHeader(value = SiteAccessToken.HEADER, required = false) String siteAccess
     ) {
         return agencyService.findByIdAgencyOrNameAndDeleted(null, localname)
                 .switchIfEmpty(Mono.error(new ResponseStatusException(HttpStatus.NOT_FOUND, "Ristorante non trovato")))
-                .flatMapMany(agency -> allService.getComandsByTableSessionId(tableId, agency.getId()))
-                .map(PublicComandDto::from);
+                .flatMap(agency -> siteAccessGate.isAllowed(agency, siteAccess)
+                        .flatMap(allowed -> allowed
+                                ? allService.getComandsByTableSessionId(tableId, agency.getId())
+                                        .map(PublicComandDto::from)
+                                        .collectList()
+                                        .map(list -> ResponseEntity.ok((Object) list))
+                                : Mono.just(SiteAccessGate.lockedResponse())));
     }
 
 

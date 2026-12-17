@@ -2,8 +2,10 @@ package com.modules.mainapp.controller;
 
 import com.modules.authmodule.model.subscription.AppModule;
 import com.modules.mainapp.entitlement.EntitlementService;
+import com.modules.mainapp.siteaccess.SiteAccessService;
 import com.modules.ordermodule.request.AddComandOrder;
 import com.modules.ordermodule.service.TableSessionService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -22,6 +24,9 @@ public class PublicTableSessionController {
     @Autowired
     private EntitlementService entitlementService;
 
+    @Autowired
+    private SiteAccessService siteAccessService;
+
     @GetMapping("/table/{tableId}")
     public ResponseEntity<?> getTable(
             @PathVariable long tableId,
@@ -35,12 +40,14 @@ public class PublicTableSessionController {
     }
 
     @PostMapping("/join")
-    public ResponseEntity<?> join(@RequestBody JoinReq req) {
+    public ResponseEntity<?> join(@RequestBody JoinReq req, HttpServletRequest httpRequest) {
         if (req == null || req.getTableId() <= 0 || req.getClientSessionId() == null
                 || req.getClientSessionId().isBlank() || req.getCode() == null) {
             return ResponseEntity.status(400).body(Map.of("error", "INVALID_PAYLOAD"));
         }
         entitlementService.requireForTable(req.getTableId(), AppModule.SALA);
+        // sito protetto da password: niente sessioni al tavolo senza token (locale nel corpo, non nel percorso)
+        siteAccessService.assertForTable(req.getTableId(), httpRequest);
         Map<String, Object> resp = tableSessionService.join(req.getTableId(), req.getCode(),
                 req.getLocalname(), req.getClientSessionId());
         int status = TableSessionService.extractStatus(resp);
