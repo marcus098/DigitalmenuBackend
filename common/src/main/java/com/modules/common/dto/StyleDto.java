@@ -31,6 +31,8 @@ public class StyleDto {
     private String openingHours;
     private String whatsapp;
     private String tiktokUrl;
+    private String legalName;
+    private String vatNumber;
     private String landingTemplate;
     // features: stored as JSON text on the entity, exposed to the client as a parsed array.
     private String heroBgColor;
@@ -81,6 +83,8 @@ public class StyleDto {
         this.openingHours = style.getOpeningHours();
         this.whatsapp = style.getWhatsapp();
         this.tiktokUrl = style.getTiktokUrl();
+        this.legalName = style.getLegalName();
+        this.vatNumber = style.getVatNumber();
         this.landingTemplate = style.getLandingTemplate();
         this.heroBgColor = style.getHeroBgColor();
         this.heroOverlayOpacity = style.getHeroOverlayOpacity();
@@ -303,6 +307,12 @@ public class StyleDto {
 
     public String getTiktokUrl() { return tiktokUrl; }
     public void setTiktokUrl(String tiktokUrl) { this.tiktokUrl = tiktokUrl; }
+
+    public String getLegalName() { return legalName; }
+    public void setLegalName(String legalName) { this.legalName = legalName; }
+
+    public String getVatNumber() { return vatNumber; }
+    public void setVatNumber(String vatNumber) { this.vatNumber = vatNumber; }
 
     public String getLandingTemplate() { return landingTemplate; }
     public void setLandingTemplate(String landingTemplate) { this.landingTemplate = landingTemplate; }

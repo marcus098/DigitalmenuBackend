@@ -72,6 +72,9 @@ public class StyleService {
         if (updateStyle.getOpeningHours() != null) style.setOpeningHours(updateStyle.getOpeningHours());
         if (updateStyle.getWhatsapp() != null) style.setWhatsapp(updateStyle.getWhatsapp());
         if (updateStyle.getTiktokUrl() != null) style.setTiktokUrl(updateStyle.getTiktokUrl());
+        // Dati legali del piede: assente = invariato, stringa vuota = non mostrati.
+        if (updateStyle.getLegalName() != null) style.setLegalName(validText("legalName", updateStyle.getLegalName(), MAX_LEGAL_NAME_LENGTH));
+        if (updateStyle.getVatNumber() != null) style.setVatNumber(validText("vatNumber", updateStyle.getVatNumber(), MAX_VAT_NUMBER_LENGTH));
         if (updateStyle.getLandingTemplate() != null) style.setLandingTemplate(updateStyle.getLandingTemplate());
 
         // Landing appearance. Convention: parameter absent (null) = leave unchanged,
@@ -143,10 +146,18 @@ public class StyleService {
     }
 
     private static String validTitle(String field, String value) {
+        return validText(field, value, MAX_TITLE_LENGTH);
+    }
+
+    private static final int MAX_LEGAL_NAME_LENGTH = 150;
+    private static final int MAX_VAT_NUMBER_LENGTH = 32;
+
+    /** Testo libero su una riga: spazi esterni tolti, vuoto = NULL, oltre {@code max} caratteri = 400. */
+    private static String validText(String field, String value, int max) {
         String v = value.trim();
         if (v.isEmpty()) return null;
-        if (v.length() > MAX_TITLE_LENGTH) {
-            throw badRequest(field + " is too long (max " + MAX_TITLE_LENGTH + " characters)");
+        if (v.length() > max) {
+            throw badRequest(field + " is too long (max " + max + " characters)");
         }
         return v;
     }

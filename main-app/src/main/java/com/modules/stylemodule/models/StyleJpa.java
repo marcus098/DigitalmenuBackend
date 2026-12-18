@@ -73,6 +73,14 @@ public class StyleJpa extends Style {
     public String getTiktokUrl() { return super.getTiktokUrl(); }
 
     @Override
+    @Column(name = "legal_name")
+    public String getLegalName() { return super.getLegalName(); }
+
+    @Override
+    @Column(name = "vat_number")
+    public String getVatNumber() { return super.getVatNumber(); }
+
+    @Override
     @Column(name = "landing_template")
     public String getLandingTemplate() { return super.getLandingTemplate(); }
 

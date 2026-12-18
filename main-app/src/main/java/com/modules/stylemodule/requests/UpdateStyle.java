@@ -21,6 +21,8 @@ public class UpdateStyle {
     private String openingHours;
     private String whatsapp;
     private String tiktokUrl;
+    private String legalName;
+    private String vatNumber;
     private String landingTemplate;
     private String heroBgColor;
     private Double heroOverlayOpacity;
@@ -178,6 +180,12 @@ public class UpdateStyle {
 
     public String getTiktokUrl() { return tiktokUrl; }
     public void setTiktokUrl(String tiktokUrl) { this.tiktokUrl = tiktokUrl; }
+
+    public String getLegalName() { return legalName; }
+    public void setLegalName(String legalName) { this.legalName = legalName; }
+
+    public String getVatNumber() { return vatNumber; }
+    public void setVatNumber(String vatNumber) { this.vatNumber = vatNumber; }
 
     public String getLandingTemplate() { return landingTemplate; }
     public void setLandingTemplate(String landingTemplate) { this.landingTemplate = landingTemplate; }

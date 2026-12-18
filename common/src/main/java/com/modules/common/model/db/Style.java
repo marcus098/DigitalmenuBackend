@@ -25,6 +25,9 @@ public abstract class Style {
     private String openingHours;
     private String whatsapp;
     private String tiktokUrl;
+    // Dati legali mostrati nel piede del sito vetrina (ragione sociale e partita IVA). NULL = non mostrati.
+    private String legalName;
+    private String vatNumber;
     private String landingTemplate;
     // Landing/menu appearance. Nullable wrappers: rows created before these columns existed
     // keep NULL and the client falls back to the template defaults.
@@ -270,6 +273,12 @@ public abstract class Style {
 
     public String getTiktokUrl() { return tiktokUrl; }
     public void setTiktokUrl(String tiktokUrl) { this.tiktokUrl = tiktokUrl; }
+
+    public String getLegalName() { return legalName; }
+    public void setLegalName(String legalName) { this.legalName = legalName; }
+
+    public String getVatNumber() { return vatNumber; }
+    public void setVatNumber(String vatNumber) { this.vatNumber = vatNumber; }
 
     public String getLandingTemplate() { return landingTemplate; }
     public void setLandingTemplate(String landingTemplate) { this.landingTemplate = landingTemplate; }
