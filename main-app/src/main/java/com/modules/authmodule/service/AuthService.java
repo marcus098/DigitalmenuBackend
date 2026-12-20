@@ -171,7 +171,11 @@ public class AuthService {
         return localname != null && RESERVED_LOCALNAMES.contains(localname.trim().toLowerCase(java.util.Locale.ROOT));
     }
 
-    private static final java.util.Set<String> RESERVED_LOCALNAMES = java.util.Set.of("superadmin");
+    /** Rotte fisse del frontend che collidono con "/:localname" (App.tsx). Tenere allineato. */
+    private static final java.util.Set<String> RESERVED_LOCALNAMES = java.util.Set.of(
+            "superadmin", "login", "signup", "privacy", "cookie-policy", "elimina-account", "invito",
+            "cardstatus", "sso", "waiters", "urlinvite", "confirmaccount", "confirmbyadmin", "emailnotconfirmed",
+            "menu-digitale", "ordini-al-tavolo", "gestionale-ristorante");
 
     /**
      * Username univoco per un invitato (cameriere, rider, altro titolare): nome locale + numero, libero sia tra i
@@ -352,7 +356,7 @@ public class AuthService {
                 localname = localname.substring(0, localname.length() - 1);
             }
             if (isReservedLocalname(localname)) {
-                // "/superadmin" è una rotta del frontend e collide con "/:localname"
+                // es. "/superadmin" o "/menu-digitale": rotte del frontend che collidono con "/:localname"
                 return new DataResponse<>("Nome locale non disponibile", false);
             }
             int count = 0;
