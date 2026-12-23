@@ -175,7 +175,9 @@ public class AuthService {
     private static final java.util.Set<String> RESERVED_LOCALNAMES = java.util.Set.of(
             "superadmin", "login", "signup", "privacy", "cookie-policy", "elimina-account", "invito",
             "cardstatus", "sso", "waiters", "urlinvite", "confirmaccount", "confirmbyadmin", "emailnotconfirmed",
-            "menu-digitale", "ordini-al-tavolo", "gestionale-ristorante");
+            "menu-digitale", "ordini-al-tavolo", "gestionale-ristorante", "menu-digitale-pizzeria", "menu-digitale-bar",
+            // sito vetrina in inglese: /en e /en/<pagina>
+            "en", "guide");
 
     /**
      * Username univoco per un invitato (cameriere, rider, altro titolare): nome locale + numero, libero sia tra i

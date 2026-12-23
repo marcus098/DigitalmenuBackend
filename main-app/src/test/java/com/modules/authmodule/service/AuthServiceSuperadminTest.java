@@ -179,6 +179,9 @@ class AuthServiceSuperadminTest {
         assertTrue(AuthService.isReservedLocalname("superadmin"));
         assertTrue(AuthService.isReservedLocalname(" SuperAdmin "));
         assertTrue(AuthService.isReservedLocalname("menu-digitale"));
+        assertTrue(AuthService.isReservedLocalname("menu-digitale-pizzeria"));
+        assertTrue(AuthService.isReservedLocalname("EN"));
+        assertTrue(AuthService.isReservedLocalname("guide"));
         assertTrue(AuthService.isReservedLocalname("Login"));
         assertFalse(AuthService.isReservedLocalname("pizzeria"));
         assertFalse(AuthService.isReservedLocalname(null));
