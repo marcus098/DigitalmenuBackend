@@ -123,7 +123,7 @@ public class PaymentTransitions {
         paymentRepository.save(p);
         if (hasComand(p)) {
             eventPublisher.publishEvent(new PaymentRefundedEvent(
-                    p.getComandId(), String.valueOf(p.getIdAgency()), total, full));
+                    p.getComandId(), String.valueOf(p.getIdAgency()), total, full, p.externalRef()));
         }
     }
 }

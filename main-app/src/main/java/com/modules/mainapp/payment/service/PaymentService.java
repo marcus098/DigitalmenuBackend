@@ -70,6 +70,8 @@ public class PaymentService implements ComandPaymentOperations {
     static final List<String> OPEN_STATUSES = List.of(STATUS_PENDING, STATUS_FAILED);
     /** Stati annullabili (incluse le autorizzazioni non ancora incassate). */
     static final List<String> CANCELABLE_STATUSES = List.of(STATUS_PENDING, STATUS_FAILED, STATUS_AUTHORIZED);
+    /** Soldi del cliente già presi o bloccati sulla carta. */
+    static final List<String> PAID_STATUSES = List.of(STATUS_COMPLETED, STATUS_PARTIALLY_REFUNDED, STATUS_AUTHORIZED);
 
     public static final String PAYMENTS_NOT_ACTIVE = "Pagamenti online non attivi per questo locale";
     public static final String CLOSED_AT_TILL = "Conto già chiuso in cassa";
@@ -244,6 +246,22 @@ public class PaymentService implements ComandPaymentOperations {
     @Override
     public boolean cancelUnfinishedIntents(String comandId) {
         return cancelAll(comandId, OPEN_STATUSES);
+    }
+
+    @Override
+    public boolean isPaidOrAuthorized(String comandId) {
+        return comandId != null
+                && !paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(comandId, PAID_STATUSES).isEmpty();
+    }
+
+    /**
+     * Altro pagamento valido della comanda oltre a {@code paymentRef}, il più recente. NOT_SUPPORTED: è letto dopo il
+     * commit del webhook, serve lo stato dei pagamenti com'è adesso.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public Optional<PaymentJpa> otherValidPayment(String comandId, String paymentRef) {
+        return paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(comandId, PAID_STATUSES).stream()
+                .filter(p -> p.externalRef() != null && !p.externalRef().equals(paymentRef)).findFirst();
     }
 
     private boolean cancelAll(String comandId, List<String> statuses) {

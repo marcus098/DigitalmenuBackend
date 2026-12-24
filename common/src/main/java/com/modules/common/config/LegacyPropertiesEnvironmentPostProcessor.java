@@ -58,6 +58,12 @@ public class LegacyPropertiesEnvironmentPostProcessor implements EnvironmentPost
         // Con i default di Jackson 2 serve per i DTO di richiesta con solo il costruttore con argomenti
         props.put("spring.jackson.mapper.detect-parameter-names", "true");
 
+        // ---- PostgreSQL (solo main-app) ----
+        // Spring terrebbe una connessione per tutta la richiesta, anche mentre aspetta AxiomAI (fino a 120 secondi),
+        // Stripe o una email: poche richieste lente finirebbero le connessioni di tutti. Così ogni operazione prende
+        // la sua e la restituisce subito. Regge perché nessuna entità ha relazioni lette dopo (LazyRelationsTest).
+        props.put("spring.jpa.open-in-view", "false");
+
         // ---- JWT (axiom-auth-starter): token identici a quelli emessi prima della migrazione ----
         // Stessa chiave (jwt.application.key, letta già dallo starter), firma sempre HS256 anche con chiavi da 64 byte,
         // nessun claim aggiuntivo ("roles", "role", "tv"): i claim li decide JwtService (sub=username, email, id, imp...).

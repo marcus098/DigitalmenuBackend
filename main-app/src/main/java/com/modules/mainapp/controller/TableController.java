@@ -3,6 +3,7 @@ package com.modules.mainapp.controller;
 import com.modules.common.dto.TableDto;
 import com.modules.common.responses.DataResponse;
 import com.modules.mainapp.esl.EslService;
+import com.modules.ordermodule.exception.OrderRejectedException;
 import com.modules.ordermodule.service.TableSessionService;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
 import com.modules.tablemodule.requests.AddTable;
@@ -57,7 +58,9 @@ public class TableController {
 
     @PreAuthorize("hasRole('ROLE_ADMIN')")
     @GetMapping("/deleteAndClose/{idTable}")
-    public ResponseEntity<DataResponse<String>> deleteAndCloseTable(@PathVariable("idTable") @Min(1) long idTable) {
+    public ResponseEntity<?> deleteAndCloseTable(@PathVariable("idTable") @Min(1) long idTable) {
+        ResponseEntity<?> blocked = paidOrdersToDecide(idTable);
+        if (blocked != null) return blocked;
         int status = tableService.deleteTableAndCloseComands(idTable);
         return ResponseEntity.status(status).body(new DataResponse<String>(null, status == 200 ? "Success" : "Error"));
     }
@@ -88,7 +91,9 @@ public class TableController {
     // da chiamare quando i clienti lasciano il tavolo. Rigenera il nuovo codice per accedere al tavolo e chiude le comande aperte
     @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_WAITER')")
     @GetMapping("/freeAndClose/{idTable}")
-    public ResponseEntity<DataResponse<String>> freeAndCloseTable(@PathVariable("idTable") @Min(1) long idTable) {
+    public ResponseEntity<?> freeAndCloseTable(@PathVariable("idTable") @Min(1) long idTable) {
+        ResponseEntity<?> blocked = paidOrdersToDecide(idTable);
+        if (blocked != null) return blocked;
         String sessionId = tableSessionService.currentSessionId(idTable, authUserProvider.getAgencyId());
         String statusMessage = tableService.setBusyAndCloseComands(idTable, false, 1);
         closeSession(sessionId, statusMessage);
@@ -109,6 +114,16 @@ public class TableController {
         }
         eslService.updateTableTag(idTable);
         return ResponseEntity.ok(new DataResponse<String>(null, String.valueOf(resp.get("accessCode"))));
+    }
+
+    /** 409 {message, code} se il tavolo ha ordini già pagati online da accettare o rifiutare prima; altrimenti null. */
+    private ResponseEntity<Map<String, String>> paidOrdersToDecide(long idTable) {
+        try {
+            tableSessionService.requireNoPaidToDecide(idTable, authUserProvider.getAgencyId());
+            return null;
+        } catch (OrderRejectedException e) {
+            return ResponseEntity.status(e.getStatus()).body(Map.of("message", e.getMessage(), "code", e.getCode()));
+        }
     }
 
     /** Dopo una liberazione riuscita chiude anche la sessione al tavolo (Mongo), così i clienti vengono avvisati via SSE. */

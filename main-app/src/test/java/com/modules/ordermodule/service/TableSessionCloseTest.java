@@ -3,6 +3,7 @@ package com.modules.ordermodule.service;
 import com.modules.common.dto.TableDto;
 import com.modules.common.finders.TableUtils;
 import com.modules.common.model.enums.SessionStatus;
+import com.modules.ordermodule.exception.OrderRejectedException;
 import com.modules.ordermodule.kafka.TableSessionUpdateProducer;
 import com.modules.ordermodule.model.TableSessionJpa;
 import com.modules.ordermodule.repository.TableSessionRepository;
@@ -129,6 +130,27 @@ class TableSessionCloseTest {
         service.closeSession(12L, 7L, 4L);
 
         verify(closer).closeSessionComands(eq("sess-perduta"), eq(7L), eq(4L), any());
+    }
+
+    /** Ordine già pagato online e mai accettato: 409 con il messaggio, e niente è cambiato. */
+    @Test
+    void ordinePagatoDaAccettare_laChiusuraSiFermaSenzaToccareNiente() {
+        TableSessionJpa session = openSession("sess-qr");
+        when(sessions.findByTableIdAndStatus(12L, SessionStatus.OPEN)).thenReturn(Optional.of(session));
+        TableDto t = table(true, "sess-tavolo");
+        when(tableUtils.findByIdAndIdAgencyAndDeleted(12L, 7L)).thenReturn(Optional.of(t));
+        doThrow(new OrderRejectedException(409, TableComandCloser.PAID_ORDERS_TO_DECIDE, "ordine delle 20:41"))
+                .when(closer).requireNoPaidToDecide(7L, "sess-qr", "sess-tavolo");
+
+        Map<String, Object> resp = service.closeSession(12L, 7L, 4L);
+
+        assertEquals(409, TableSessionService.extractStatus(resp));
+        assertEquals("ordine delle 20:41", resp.get("message"));
+        assertEquals(TableComandCloser.PAID_ORDERS_TO_DECIDE, resp.get("code"));
+        assertEquals(SessionStatus.OPEN, session.getStatus());
+        assertTrue(t.isBusy());
+        verify(closer, never()).closeSessionComands(any(), anyLong(), anyLong(), any());
+        verify(tableUtils, never()).save(any(), anyLong());
     }
 
     @Test

@@ -61,6 +61,13 @@ class LegacyPropertiesEnvironmentPostProcessorTest {
     }
 
     @Test
+    void databaseConnectionIsNotHeldForTheWholeRequest() {
+        assertEquals("false", env(Map.of(), Map.of()).getProperty("spring.jpa.open-in-view"));
+        assertEquals("true", bound(env(Map.of("spring.jpa.open-in-view", "true"), Map.of()), "spring.jpa.open-in-view"),
+                "una impostazione del server ha la precedenza");
+    }
+
+    @Test
     void jacksonAndJwtDefaults() {
         StandardEnvironment env = env(Map.of("jwt.application.jwt_expiration", "86400000",
                 "jwt.application.jwt_expiration_check", "26400000"), Map.of());

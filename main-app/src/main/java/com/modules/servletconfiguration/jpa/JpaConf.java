@@ -52,8 +52,8 @@ public class JpaConf {
     private String driverClassName;
 
     /**
-     * Connessioni a PostgreSQL aperte al massimo. Ogni richiesta web ne tiene una fino alla risposta: finite quelle,
-     * le altre richieste aspettano (al massimo 30 secondi). La somma di tutti i programmi che usano il database deve
+     * Connessioni a PostgreSQL aperte al massimo. Una richiesta web ne tiene una solo mentre legge o scrive (o per
+     * tutta una @Transactional): finite quelle, le altre aspettano (al massimo 30 secondi). La somma di tutti i programmi che usano il database deve
      * restare sotto il suo max_connections (100 di base).
      */
     @Value("${app.datasource.max-pool-size:20}")

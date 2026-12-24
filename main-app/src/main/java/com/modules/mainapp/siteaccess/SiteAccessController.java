@@ -16,7 +16,7 @@ import java.util.Map;
  *  GET    /api/site-access/password                         → {protected}         (titolare)
  *  PUT    /api/site-access/password            {password}  → {protected: true}   (titolare)
  *  DELETE /api/site-access/password                         → {protected: false}  (titolare)
- *  POST   /api/site-access/preview/{localname}             → {token, expiresAt}   (staff del locale o superadmin)
+ *  POST   /api/site-access/preview/{localname}             → {token, expiresAt}   (titolare, camerieri o superadmin)
  * </pre>
  * Le stesse impostazioni per qualsiasi locale sono in SuperadminController (/api/superadmin/agencies/{id}/site-password).
  * Errori: {code?, message}.
@@ -52,7 +52,8 @@ public class SiteAccessController {
     }
 
     @PostMapping("/api/site-access/preview/{localname}")
-    @PreAuthorize("isAuthenticated()")
+    // Non i rider: usano solo le consegne, il sito del locale non serve
+    @PreAuthorize("hasAnyRole('ROLE_ADMIN','ROLE_WAITER','ROLE_SUPERADMIN')")
     public ResponseEntity<?> preview(@PathVariable String localname) {
         try {
             SiteAccessService.UnlockResult r = siteAccessService.previewToken(localname);

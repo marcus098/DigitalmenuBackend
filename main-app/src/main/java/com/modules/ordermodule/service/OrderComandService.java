@@ -693,7 +693,8 @@ public class OrderComandService {
 
     /**
      * Job: comande in AWAIT_PAYMENT da più di 15 minuti → DELETED (slot liberato, intent annullato).
-     * Se un intent non è annullabile (pagamento appena riuscito, webhook in arrivo) la comanda viene lasciata stare.
+     * Se il cliente ha già pagato, o un intent non è annullabile (pagamento appena riuscito, webhook in arrivo), la
+     * comanda viene lasciata stare.
      * @return numero di comande scadute
      */
     public int expireUnpaid(LocalDateTime now) {
@@ -702,7 +703,9 @@ public class OrderComandService {
         int count = 0;
         for (ComandJpa c : mongoTemplate.find(q, ComandJpa.class, ComandStatusUpdater.COLLECTION)) {
             try {
-                if (!paymentOperations.getObject().cancelOpenIntents(c.getId())) continue;
+                ComandPaymentOperations payments = paymentOperations.getObject();
+                // Pagata, ma la comanda non lo sa ancora (MongoDB fermo alla notifica): la riallinea PaymentReconciliationJob
+                if (payments.isPaidOrAuthorized(c.getId()) || !payments.cancelOpenIntents(c.getId())) continue;
                 if (statusUpdater.compareAndSet(c.getId(), null, List.of(ComandStatus.AWAIT_PAYMENT), ComandStatus.DELETED,
                         ComandHistory.with(ComandHistoryEntry.status(ComandHistoryEntry.system(), ComandStatus.AWAIT_PAYMENT,
                                 ComandStatus.DELETED), u -> u.set("rejectReason", ComandFlowRules.REASON_PAYMENT_EXPIRED)))) {

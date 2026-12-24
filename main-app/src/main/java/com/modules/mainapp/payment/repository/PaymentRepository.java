@@ -33,6 +33,9 @@ public interface PaymentRepository extends JpaRepository<PaymentJpa, Long> {
     /** Autorizzazioni ferme da prima di {@code before} (job di incasso di sicurezza), le più vecchie prima. */
     List<PaymentJpa> findTop200ByStatusAndUpdatedAtLessThanEqualOrderByUpdatedAtAsc(String status, LocalDateTime before);
 
+    /** Pagamenti cambiati nel periodo, i più vecchi prima (riallineamento delle comande). */
+    List<PaymentJpa> findByStatusInAndUpdatedAtBetweenOrderByUpdatedAtAsc(Collection<String> statuses, LocalDateTime from, LocalDateTime to);
+
     /** Transizione condizionale: aggiorna solo se lo stato attuale è tra quelli ammessi (0 = già transitato). */
     @Transactional
     @Modifying(clearAutomatically = true, flushAutomatically = true)

@@ -23,6 +23,12 @@ public interface ComandPaymentOperations {
      */
     boolean cancelUnfinishedIntents(String comandId);
 
+    /**
+     * Il cliente ha già pagato online o ha l'importo bloccato sulla carta. Legge i pagamenti, quindi vale anche quando
+     * la comanda non lo mostra ancora (notifica appena arrivata, MongoDB fermo in quel momento).
+     */
+    boolean isPaidOrAuthorized(String comandId);
+
     /** Esito del controllo dei pagamenti online prima di modificare le righe della comanda. */
     enum ItemsEditGuard {
         /** Nessun pagamento online valido: si può modificare (gli intent aperti sul vecchio totale sono stati annullati). */

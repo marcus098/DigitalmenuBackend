@@ -11,6 +11,7 @@ import com.modules.tablemodule.repository.TableEntityRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -41,6 +42,12 @@ class SiteAccessServiceTest {
         demo.setSitePasswordHash(encoder.encode("aperitivo"));
         when(agencyRepository.findByNameAndDeleted("bardemo", false)).thenReturn(Optional.of(demo));
         when(agencyRepository.findByIdAndDeleted(7L, false)).thenReturn(Optional.of(demo));
+    }
+
+    @Test
+    void anteprimaSenzaPasswordPerTitolareCamerieriESuperadmin_nonPerIRider() throws Exception {
+        String rule = SiteAccessController.class.getMethod("preview", String.class).getAnnotation(PreAuthorize.class).value();
+        assertEquals("hasAnyRole('ROLE_ADMIN','ROLE_WAITER','ROLE_SUPERADMIN')", rule);
     }
 
     @Test

@@ -105,10 +105,10 @@ class PaymentServiceAuthorizationTest {
 
         t.service.processStripeEvent(7, event("charge.refunded",
                 "{\"id\":\"ch_1\",\"object\":\"charge\",\"payment_intent\":\"pi_1\",\"amount\":1500,\"amount_refunded\":500,\"refunded\":false}"));
-        verify(t.publisher).publishEvent(new PaymentRefundedEvent("cmd_1", "7", 500, false));
+        verify(t.publisher).publishEvent(new PaymentRefundedEvent("cmd_1", "7", 500, false, "pi_1"));
 
         t.service.processStripeEvent(7, event("charge.refunded",
                 "{\"id\":\"ch_1\",\"object\":\"charge\",\"payment_intent\":\"pi_1\",\"amount\":1500,\"amount_refunded\":1500,\"refunded\":true}"));
-        verify(t.publisher).publishEvent(new PaymentRefundedEvent("cmd_1", "7", 1500, true));
+        verify(t.publisher).publishEvent(new PaymentRefundedEvent("cmd_1", "7", 1500, true, "pi_1"));
     }
 }

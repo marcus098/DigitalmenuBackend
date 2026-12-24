@@ -59,4 +59,13 @@ public class OrderUtilsImpl implements OrderUtils {
         ComandHistory.push(u, history);
         return mongoTemplate.updateMulti(q, u, ComandStatusUpdater.COLLECTION).getModifiedCount();
     }
+
+    @Override
+    public boolean cancelIfUnpaid(String comandId, long idAgency, ComandStatus from, ComandHistoryEntry history) {
+        Query q = new Query(Criteria.where("_id").is(comandId).and("idAgency").is(idAgency).and("status").is(from.name())
+                .and("paid").ne(true).and("paymentAuthorized").ne(true));
+        Update u = new Update().set("status", ComandStatus.DELETED.name()).set("updatedAt", LocalDateTime.now());
+        ComandHistory.push(u, history);
+        return mongoTemplate.updateFirst(q, u, ComandStatusUpdater.COLLECTION).getModifiedCount() > 0;
+    }
 }

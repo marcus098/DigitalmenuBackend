@@ -23,4 +23,11 @@ public interface OrderUtils {
     long updateStatusIfIn(List<String> comandIds, long idAgency, List<ComandStatus> fromStatuses, ComandStatus newStatus,
                           ComandHistoryEntry history);
 
+    /**
+     * Annulla (DELETED) la comanda se è ancora nello stato {@code from} e nessuno l'ha pagata nel frattempo: la
+     * condizione è nello stesso update, quindi un pagamento appena registrato vince sempre.
+     * @return true se la comanda è stata annullata ora
+     */
+    boolean cancelIfUnpaid(String comandId, long idAgency, ComandStatus from, ComandHistoryEntry history);
+
 }

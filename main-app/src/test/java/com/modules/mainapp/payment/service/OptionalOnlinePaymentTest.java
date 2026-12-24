@@ -8,17 +8,23 @@ import com.modules.mainapp.payment.PaymentCompletedEvent;
 import com.modules.mainapp.payment.PaymentRefundedEvent;
 import com.modules.mainapp.payment.entity.PaymentJpa;
 import com.modules.mainapp.payment.entity.PaymentProvider;
+import com.modules.mainapp.payment.job.PaymentReconciliationJob;
 import com.modules.mainapp.payment.listener.PaymentEventsListener;
 import com.modules.mainapp.payment.stripe.StripeCredentials;
+import com.modules.ordermodule.event.ComandCreatedEvent;
 import com.modules.ordermodule.event.ComandStatusChangedEvent;
 import com.modules.ordermodule.kafka.OrderUpdateProducer;
 import com.modules.ordermodule.repository.MongoComandReadRepository;
+import com.modules.ordermodule.service.ComandPaymentOperations;
+import com.modules.ordermodule.service.ComandStatusUpdater;
 import com.modules.ordermodule.service.FakeComandCollection;
 import com.modules.ordermodule.service.OrderComandService;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
 import com.stripe.model.PaymentIntent;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -26,6 +32,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -50,7 +57,11 @@ class OptionalOnlinePaymentTest {
     private PaymentTestSupport t;
     private OrderUpdateProducer kafka;
     private PaymentEventsListener listener;
+    private OrderComandService orders;
+    private PaymentReconciliationJob reconciliation;
     private FakeComandCollection comand;
+    /** MongoDB fermo: gli eventi pubblicati si perdono, come dopo il commit del webhook. */
+    private boolean mongoDown;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -86,6 +97,9 @@ class OptionalOnlinePaymentTest {
                 payments.stream().anyMatch(p -> p.getStatus().equals(i.getArgument(1))));
         when(t.repo.findTop200ByStatusAndUpdatedAtLessThanEqualOrderByUpdatedAtAsc(any(), any())).thenAnswer(i ->
                 payments.stream().filter(p -> p.getStatus().equals(i.getArgument(0))).toList());
+        when(t.repo.findByStatusInAndUpdatedAtBetweenOrderByUpdatedAtAsc(anyCollection(), any(), any())).thenAnswer(i ->
+                payments.stream().filter(p -> ((Collection<?>) i.getArgument(0)).contains(p.getStatus())
+                        && !p.getUpdatedAt().isBefore(i.getArgument(1)) && !p.getUpdatedAt().isAfter(i.getArgument(2))).toList());
         when(t.repo.updateStatusIfIn(anyLong(), anyCollection(), any(), any())).thenAnswer(i ->
                 transition(i.getArgument(0), i.getArgument(1), i.getArgument(2)));
         when(t.repo.authorizeIfIn(anyLong(), anyCollection(), any(), anyBoolean(), any())).thenAnswer(i ->
@@ -102,6 +116,7 @@ class OptionalOnlinePaymentTest {
     }
 
     private void dispatch(Object e) {
+        if (mongoDown) return;
         switch (e) {
             case PaymentAuthorizedEvent a -> listener.onPaymentAuthorized(a);
             case PaymentCompletedEvent c -> listener.onPaymentCompleted(c);
@@ -116,15 +131,23 @@ class OptionalOnlinePaymentTest {
         when(t.comands.findById("cmd_1")).thenAnswer(i -> Optional.of(comand.read()));
         MongoComandReadRepository reads = mock(MongoComandReadRepository.class);
         when(reads.findById("cmd_1")).thenAnswer(i -> Optional.of(comand.read()));
-        OrderComandService orders = new OrderComandService();
+        orders = new OrderComandService();
         ReflectionTestUtils.setField(orders, "mongoComandReadRepository", reads);
+        ReflectionTestUtils.setField(orders, "mongoTemplate", comand.mongo);
+        ReflectionTestUtils.setField(orders, "statusUpdater", new ComandStatusUpdater(comand.mongo));
+        ReflectionTestUtils.setField(orders, "eventPublisher", t.publisher);
+        ReflectionTestUtils.setField(orders, "orderUpdateProducer", kafka);
+        ReflectionTestUtils.setField(orders, "paymentOperations",
+                new StaticListableBeanFactory(Map.of("payments", t.service)).getBeanProvider(ComandPaymentOperations.class));
         listener = new PaymentEventsListener(comand.mongo, t.comands, kafka, t.service, orders);
+        reconciliation = new PaymentReconciliationJob(t.repo, comand.mongo, listener);
     }
 
     private PaymentJpa payment(int n, String status) {
         PaymentJpa p = stripePayment(status);
         p.setId(n);
         p.setStripePaymentIntentId("pi_" + n);
+        ReflectionTestUtils.setField(p, "updatedAt", LocalDateTime.now());
         payments.add(p);
         return p;
     }
@@ -137,6 +160,11 @@ class OptionalOnlinePaymentTest {
     private void captureConfirmed(int n) {
         t.service.processStripeEvent(7, event("payment_intent.succeeded",
                 "{\"id\":\"pi_" + n + "\",\"object\":\"payment_intent\",\"amount\":1500}"));
+    }
+
+    private void refunded(int n) {
+        t.service.processStripeEvent(7, event("charge.refunded", "{\"id\":\"ch_" + n + "\",\"object\":\"charge\","
+                + "\"payment_intent\":\"pi_" + n + "\",\"amount\":1500,\"amount_refunded\":1500,\"refunded\":true}"));
     }
 
     private void staffSets(ComandStatus from, ComandStatus to) {
@@ -440,10 +468,174 @@ class OptionalOnlinePaymentTest {
         cardAuthorized(1);
         captureConfirmed(1);
 
-        t.service.processStripeEvent(7, event("charge.refunded", "{\"id\":\"ch_1\",\"object\":\"charge\","
-                + "\"payment_intent\":\"pi_1\",\"amount\":1500,\"amount_refunded\":1500,\"refunded\":true}"));
+        refunded(1);
 
         assertEquals(false, comand.get("paid"));
         assertEquals(true, comand.get("refunded"));
+    }
+
+    @Test
+    void refundOfTheDuplicateLeavesTheOrderPaid() {
+        comandIs(ComandStatus.COMPLETED);
+        payment(1, PaymentService.STATUS_COMPLETED);
+        payment(2, PaymentService.STATUS_COMPLETED);
+        comand.set("paid", true).set("paymentIntentId", "pi_1").set("paymentAuthorized", false);
+
+        refunded(2);
+
+        assertPaidWith(1, false);
+        assertNull(comand.get("refunded"));
+        verifyNoInteractions(kafka);
+    }
+
+    @Test
+    void refundOfTheRecordedPaymentKeepsTheOrderPaidWithTheOtherOne() {
+        comandIs(ComandStatus.COMPLETED);
+        payment(1, PaymentService.STATUS_COMPLETED);
+        payment(2, PaymentService.STATUS_COMPLETED);
+        comand.set("paid", true).set("paymentIntentId", "pi_1").set("paymentAuthorized", false);
+
+        refunded(1);
+        assertPaidWith(2, false);
+
+        refunded(2); // non ne resta nessuno
+        assertEquals(false, comand.get("paid"));
+        assertEquals(true, comand.get("refunded"));
+        verify(kafka, times(1)).sendUpdate(eq(7L), contains("\"paid\":false"));
+    }
+
+    @Test
+    void orderPaidAgainAfterARefundCanBeRefundedAgain() {
+        comandIs(ComandStatus.COMPLETED);
+        payment(1, PaymentService.STATUS_PENDING);
+        captureConfirmed(1);
+        refunded(1);
+        payment(2, PaymentService.STATUS_PENDING);
+
+        captureConfirmed(2);
+        assertPaidWith(2, false);
+        assertEquals(false, comand.get("refunded"));
+
+        refunded(2);
+        assertEquals(false, comand.get("paid"));
+        assertEquals(true, comand.get("refunded"));
+    }
+
+    // ── MongoDB fermo quando arriva la notifica ──────────────────────────────
+
+    private LocalDateTime inOneMinute() {
+        return LocalDateTime.now().plusMinutes(1);
+    }
+
+    @Test
+    void lostUpdatesAreRepeatedOnceForEveryPaymentStatus() throws Exception {
+        comandIs(ComandStatus.PROGRESS);
+        payment(1, PaymentService.STATUS_PENDING);
+        mongoDown = true;
+        cardAuthorized(1);
+        cardAuthorized(1); // Stripe ripete la notifica: il pagamento ha già cambiato stato, non riparte niente
+        assertNull(comand.get("paid"));
+        mongoDown = false;
+
+        assertEquals(1, reconciliation.reconcile(inOneMinute()));
+        assertPaidWith(1, true);
+        verifyCaptured(1, 1);
+        assertEquals(0, reconciliation.reconcile(inOneMinute()), "già allineata: niente da ripetere");
+
+        mongoDown = true;
+        captureConfirmed(1);
+        mongoDown = false;
+        assertEquals(1, reconciliation.reconcile(inOneMinute()));
+        assertPaidWith(1, false);
+
+        mongoDown = true;
+        refunded(1);
+        mongoDown = false;
+        assertEquals(1, reconciliation.reconcile(inOneMinute()));
+        assertEquals(0, reconciliation.reconcile(inOneMinute()));
+        assertEquals(false, comand.get("paid"));
+        assertEquals(true, comand.get("refunded"));
+
+        verifyCaptured(1, 1);
+        verifyCanceled(1, 0);
+    }
+
+    @Test
+    void lostVoidIsRepeatedSoTheOrderIsNotServedForFree() {
+        comandIs(ComandStatus.PENDING);
+        payment(1, PaymentService.STATUS_PENDING);
+        cardAuthorized(1);
+        mongoDown = true;
+        t.service.cancelAuthorization(1);
+        mongoDown = false;
+        assertEquals(true, comand.get("paid"));
+
+        assertEquals(1, reconciliation.reconcile(inOneMinute()));
+        assertEquals(false, comand.get("paid"));
+        assertEquals(0, reconciliation.reconcile(inOneMinute()));
+    }
+
+    @Test
+    void prepaidOrderIsNotExpiredAndStartsExactlyOnce() throws Exception {
+        for (boolean captured : List.of(true, false)) {
+            setUp();
+            payments.clear();
+            comandIs(ComandStatus.AWAIT_PAYMENT);
+            comand.set("createdAt", LocalDateTime.now().minusMinutes(20));
+            payment(1, PaymentService.STATUS_PENDING);
+            mongoDown = true;
+            if (captured) captureConfirmed(1); else cardAuthorized(1);
+            mongoDown = false;
+
+            // MongoDB riparte dopo i 15 minuti concessi per pagare: il controllo delle scadenze passa per primo
+            assertEquals(0, orders.expireUnpaid(LocalDateTime.now()));
+            assertEquals("AWAIT_PAYMENT", comand.get("status"));
+            verifyCanceled(1, 0);
+
+            assertEquals(1, reconciliation.reconcile(inOneMinute()));
+            assertEquals("AWAIT", comand.get("status"));
+            assertPaidWith(1, !captured);
+            assertEquals(0, reconciliation.reconcile(inOneMinute()));
+            verify(t.publisher, times(1)).publishEvent(new ComandCreatedEvent("cmd_1", "7"));
+        }
+    }
+
+    @Test
+    void unpaidOrderStillExpires() {
+        comandIs(ComandStatus.AWAIT_PAYMENT);
+        comand.set("createdAt", LocalDateTime.now().minusMinutes(20));
+        payment(1, PaymentService.STATUS_PENDING);
+
+        assertEquals(1, orders.expireUnpaid(LocalDateTime.now()));
+        assertEquals("DELETED", comand.get("status"));
+    }
+
+    @Test
+    void aLongOutageIsRecoveredFromWhereItStarted() {
+        comandIs(ComandStatus.PENDING);
+        LocalDateTime start = LocalDateTime.now();
+        assertEquals(0, reconciliation.reconcile(start)); // tutto controllato fin qui
+        PaymentJpa p = payment(1, PaymentService.STATUS_COMPLETED);
+        ReflectionTestUtils.setField(p, "updatedAt", start.plusMinutes(1));
+
+        when(comand.mongo.find(any(org.springframework.data.mongodb.core.query.Query.class),
+                eq(com.modules.ordermodule.model.ComandJpa.class), anyString()))
+                .thenThrow(new DataAccessResourceFailureException("mongo down"))
+                .thenThrow(new DataAccessResourceFailureException("mongo down"))
+                .thenAnswer(i -> List.of(comand.read()));
+        assertThrows(DataAccessResourceFailureException.class, () -> reconciliation.reconcile(start.plusMinutes(2)));
+        assertThrows(DataAccessResourceFailureException.class, () -> reconciliation.reconcile(start.plusHours(3)));
+
+        assertEquals(1, reconciliation.reconcile(start.plusHours(5)));
+        assertPaidWith(1, false);
+    }
+
+    @Test
+    void paymentStillBeingRecordedIsLeftToItsOwnNotification() {
+        comandIs(ComandStatus.PENDING);
+        payment(1, PaymentService.STATUS_COMPLETED);
+
+        assertEquals(0, reconciliation.reconcile(LocalDateTime.now()));
+        assertNull(comand.get("paid"));
     }
 }

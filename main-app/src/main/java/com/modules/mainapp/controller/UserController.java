@@ -13,6 +13,9 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.Map;
 
 @CrossOrigin(origins = "*", maxAge = 3600)
 @RestController
@@ -78,8 +81,12 @@ public class UserController {
         CredentialEndpointGuard.Decision guard =
                 credentialGuard.checkSignup(request, recaptchaToken, CredentialEndpointGuard.ACTION_SIGNUP);
         if (!guard.allowed()) return ResponseEntity.status(guard.status()).body(guard.body());
-        DataResponse<Boolean> registered = authService.signupAgency(signupAgency, file);
-        return ResponseEntity.status(registered.getData() ? 200 : 400).body(registered.getData());
+        try {
+            DataResponse<Boolean> registered = authService.signupAgency(signupAgency, file);
+            return ResponseEntity.status(registered.getData() ? 200 : 400).body(registered.getData());
+        } catch (ResponseStatusException e) {
+            return signupRefused(e);
+        }
     }
 
     @PostMapping("/signupWaiter")
@@ -87,8 +94,17 @@ public class UserController {
         CredentialEndpointGuard.Decision guard = credentialGuard.checkSignup(
                 request, signupWaiter.getRecaptchaToken(), CredentialEndpointGuard.ACTION_SIGNUP_STAFF);
         if (!guard.allowed()) return ResponseEntity.status(guard.status()).body(guard.body());
-        DataResponse<Boolean> registered = authService.signupWaiter(signupWaiter);
-        return ResponseEntity.status(registered.getData() ? 200 : 400).body(registered.getData());
+        try {
+            DataResponse<Boolean> registered = authService.signupWaiter(signupWaiter);
+            return ResponseEntity.status(registered.getData() ? 200 : 400).body(registered.getData());
+        } catch (ResponseStatusException e) {
+            return signupRefused(e);
+        }
+    }
+
+    /** Registrazione rifiutata per un motivo che chi si registra può correggere: {message}, mostrato dal sito. */
+    private static ResponseEntity<?> signupRefused(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", String.valueOf(e.getReason())));
     }
 
     @PreAuthorize("hasAnyRole('ROLE_ADMIN', 'ROLE_WAITER', 'ROLE_DELIVERY')")

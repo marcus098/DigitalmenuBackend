@@ -22,7 +22,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * Collezione "comand" finta con una sola comanda: valuta DAVVERO le condizioni degli update (uguaglianza, $ne, $in,
- * $exists, $gte) e applica $set, uno alla volta come fa Mongo. Serve a provare i "confronta e cambia" senza database.
+ * $exists, $gte, $lte) e applica $set, uno alla volta come fa Mongo. Serve a provare i "confronta e cambia" senza database.
  */
 public class FakeComandCollection {
 
@@ -69,6 +69,7 @@ public class FakeComandCollection {
             case "$in" -> ((Collection<?>) op.getValue()).contains(actual);
             case "$exists" -> (actual != null) == (Boolean) op.getValue();
             case "$gte" -> actual != null && !((LocalDateTime) actual).isBefore((LocalDateTime) op.getValue());
+            case "$lte" -> actual != null && !((LocalDateTime) actual).isAfter((LocalDateTime) op.getValue());
             default -> throw new IllegalArgumentException("Operatore non previsto: " + op.getKey());
         });
     }
@@ -79,6 +80,7 @@ public class FakeComandCollection {
         c.setId((String) doc.get("_id"));
         c.setIdAgency((Long) doc.get("idAgency"));
         c.setStatus(ComandStatus.valueOf((String) doc.get("status")));
+        c.setCreatedAt((LocalDateTime) doc.get("createdAt"));
         c.setComandWaiterType((ComandWaiterType) doc.get("comandWaiterType"));
         c.setPaid((Boolean) doc.get("paid"));
         c.setPaidAt((LocalDateTime) doc.get("paidAt"));

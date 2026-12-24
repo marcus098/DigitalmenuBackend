@@ -31,10 +31,14 @@ import io.jsonwebtoken.Claims;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.util.Date;
@@ -359,8 +363,9 @@ public class AuthService {
             }
             if (isReservedLocalname(localname)) {
                 // es. "/superadmin" o "/menu-digitale": rotte del frontend che collidono con "/:localname"
-                return new DataResponse<>("Nome locale non disponibile", false);
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, RESERVED_NAME);
             }
+            requireFreeEmail(signupAgency.getEmail());
             int count = 0;
             while (exists) {
                 if (count > 0)
@@ -397,11 +402,9 @@ public class AuthService {
                     false
             );
 
-            user = userRepository.save(user);
+            user = saveNewUser(user);
 
-            String logoUrl = "";
-            if (file != null)
-                logoUrl = fileUtils.uploadImageWithBucket(file, user.getIdAgency(), user.getId(), "img");
+            String logoUrl = uploadLogo(file, user);
 
             StyleDto newStyle = logoUrl.isEmpty() ? new StyleDto() : new StyleDto(logoUrl);
             // header della dashboard e vetrina pubblica mostrano il nome del locale, non lo slug
@@ -424,11 +427,44 @@ public class AuthService {
                 ErrorLog.logger.warn("Errore invio email");
             }
 
-        } catch (Exception e) {
+        } catch (ResponseStatusException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // Rilanciata, non trasformata in "false": così la transazione annulla tutto e non resta un account a metà
             ErrorLog.logger.error("Errore creazione utente azienda ", e);
-            return new DataResponse<>("Errore", false);
+            throw e;
         }
         return new DataResponse<>("", true);
+    }
+
+    static final String RESERVED_NAME = "Questo nome non si può usare per un locale: scegline un altro.";
+    static final String EMAIL_TAKEN = "Questa email è già registrata: accedi oppure usa un'altra email.";
+    /** SQLState di un valore ripetuto dove deve essere unico (l'email è l'unico campo unico di un utente appena creato). */
+    private static final String UNIQUE_VIOLATION = "23505";
+
+    /** Le email sono uniche tra tutti gli utenti, anche eliminati: lo stesso controllo del database, ma prima di scrivere. */
+    private void requireFreeEmail(String email) {
+        if (userRepository.findFirstByEmail(email).isPresent()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, EMAIL_TAKEN);
+        }
+    }
+
+    private User saveNewUser(User user) {
+        try {
+            return userRepository.save(user);
+        } catch (DataIntegrityViolationException e) {
+            if (!(e.getMostSpecificCause() instanceof SQLException sql) || !UNIQUE_VIOLATION.equals(sql.getSQLState())) throw e;
+            // due registrazioni con la stessa email nello stesso momento: la transazione annulla tutta la seconda
+            throw new ResponseStatusException(HttpStatus.CONFLICT, EMAIL_TAKEN, e);
+        }
+    }
+
+    /** Il logo non è indispensabile: se l'archivio delle immagini non risponde il locale nasce senza, si carica poi da Template. */
+    private String uploadLogo(MultipartFile file, User user) {
+        if (file == null) return "";
+        String logoUrl = fileUtils.uploadImageWithBucket(file, user.getIdAgency(), user.getId(), "img");
+        if (logoUrl == null) ErrorLog.logger.warn("Locale {} registrato senza logo: immagine non salvata", user.getIdAgency());
+        return logoUrl == null ? "" : logoUrl;
     }
 
     @Transactional
@@ -445,6 +481,7 @@ public class AuthService {
             ErrorLog.logger.warn("signupWaiter: ruolo non ammesso '{}' per agency {}", signupWaiter.getRole(), agencyJpa.getId());
             return new DataResponse<>(false);
         }
+        requireFreeEmail(signupWaiter.getEmail());
         String localname = uniqueStaffUsername(agencyJpa.getName());
 
         String optEmail = utilities.generateOtpEmailCode();
@@ -463,7 +500,7 @@ public class AuthService {
                 optPhone,
                 false
         );
-        user = userRepository.save(user);
+        user = saveNewUser(user);
 
         // todo ho tolto per valutare la possibilita di togliere il modulo dei waiter
         // todo gestisco tanto le conferme nella tabella users al momento

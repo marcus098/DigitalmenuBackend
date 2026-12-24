@@ -7,6 +7,7 @@ import com.modules.mainapp.payment.PaymentAuthorizationVoidedEvent;
 import com.modules.mainapp.payment.PaymentAuthorizedEvent;
 import com.modules.mainapp.payment.PaymentCompletedEvent;
 import com.modules.mainapp.payment.PaymentRefundedEvent;
+import com.modules.mainapp.payment.entity.PaymentJpa;
 import com.modules.mainapp.payment.service.PaymentService;
 import com.modules.ordermodule.event.ComandStatusChangedEvent;
 import com.modules.ordermodule.kafka.OrderUpdateProducer;
@@ -33,7 +34,8 @@ import java.util.List;
  *       (stampa + dashboard) tramite {@link OrderComandService#onPaymentCompleted};</li>
  *   <li>{@link PaymentAuthorizedEvent} → ordine "su richiesta" autorizzato: AWAIT_PAYMENT → AWAIT_APPROVAL;
  *       comanda già partita ("Paga online" facoltativo): risulta pagata, o l'autorizzazione di troppo si annulla;</li>
- *   <li>{@link PaymentRefundedEvent} → rimborso totale: paid = false, refunded = true;</li>
+ *   <li>{@link PaymentRefundedEvent} → rimborso totale del pagamento della comanda: paid = false, refunded = true, a
+ *       meno che non ne resti un altro valido;</li>
  *   <li>{@link ComandStatusChangedEvent} verso DELETED → annulla gli intent Stripe ancora aperti/autorizzati
  *       (un'autorizzazione annullata non costa commissioni);</li>
  *   <li>{@link ComandStatusChangedEvent} verso PROGRESS/COMPLETED → incassa l'autorizzazione della carta;</li>
@@ -41,6 +43,8 @@ import java.util.List;
  * </ul>
  * Gli eventi di pagamento sono pubblicati dentro la transazione JPA del webhook: i listener girano AFTER_COMMIT
  * (lo stato del pagamento è già persistito), con fallbackExecution per le chiamate fuori transazione (test).
+ * Se la comanda non si può aggiornare (MongoDB fermo) l'evento è perso: lo ripete PaymentReconciliationJob, quindi ogni
+ * listener deve poter girare due volte senza effetti doppi.
  */
 @Component
 public class PaymentEventsListener {
@@ -79,6 +83,7 @@ public class PaymentEventsListener {
                 .set("paid", true)
                 .set("paidAt", LocalDateTime.now())
                 .set("paymentAuthorized", false)
+                .set("refunded", false)
                 .set("paymentIntentId", event.paymentIntentId());
         long modified = mongoTemplate.updateFirst(query, update, COMAND_COLLECTION).getModifiedCount();
         if (modified == 0) {
@@ -148,6 +153,7 @@ public class PaymentEventsListener {
                 .set("paid", true)
                 .set("paidAt", LocalDateTime.now())
                 .set("paymentAuthorized", true)
+                .set("refunded", false)
                 .set("paymentIntentId", event.paymentIntentId());
         if (mongoTemplate.updateFirst(query, update, COMAND_COLLECTION).getModifiedCount() == 0) return false;
         ErrorLog.logger.info("Comanda {}: pagata online con importo autorizzato ({} cent)", event.comandId(), event.amountCents());
@@ -167,11 +173,30 @@ public class PaymentEventsListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onPaymentRefunded(PaymentRefundedEvent event) {
         if (event.comandId() == null || event.comandId().isBlank() || !event.full()) return;
+        Comand c = mongoComandRepository.findById(event.comandId()).orElse(null);
+        if (c == null) return;
+        String registered = c.getPaymentIntentId();
+        if (registered != null && !registered.equals(event.paymentRef())) {
+            ErrorLog.logger.info("Comanda {}: rimborsato un pagamento diverso da quello registrato, resta com'è", c.getId());
+            return;
+        }
+        if (Boolean.TRUE.equals(c.getRefunded()) && !Boolean.TRUE.equals(c.getPaid())) return;
+        // Solo se nel frattempo il pagamento registrato non è cambiato
+        Query query = new Query(Criteria.where("_id").is(event.comandId()).and("paymentIntentId").is(registered));
+        PaymentJpa other = paymentService.otherValidPayment(event.comandId(), event.paymentRef()).orElse(null);
+        if (other != null) {
+            // Il cliente aveva pagato due volte ed è stato rimborsato il pagamento registrato: vale l'altro
+            Update keep = new Update().set("paymentIntentId", other.externalRef())
+                    .set("paymentAuthorized", PaymentService.STATUS_AUTHORIZED.equals(other.getStatus()));
+            if (mongoTemplate.updateFirst(query, keep, COMAND_COLLECTION).getModifiedCount() > 0) {
+                ErrorLog.logger.info("Comanda {}: rimborsato un pagamento, resta pagata con il pagamento {}", c.getId(), other.getId());
+            }
+            return;
+        }
         // Rimborso totale: la comanda non risulta più pagata (un rimborso parziale mantiene paid)
-        Query query = new Query(Criteria.where("_id").is(event.comandId()).and("refunded").ne(true));
         Update update = new Update().set("paid", false).set("refunded", true);
         if (mongoTemplate.updateFirst(query, update, COMAND_COLLECTION).getModifiedCount() == 0) return;
-        mongoComandRepository.findById(event.comandId()).ifPresent(c -> sendPaidEvent(c, false));
+        mongoComandRepository.findById(event.comandId()).ifPresent(x -> sendPaidEvent(x, false));
     }
 
     /**

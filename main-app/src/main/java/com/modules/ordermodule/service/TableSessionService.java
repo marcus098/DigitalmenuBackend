@@ -496,6 +496,17 @@ public class TableSessionService {
                 session = tableSessionRepository.findById(pinned.get().getSessionId()).orElse(null);
             }
         }
+        // Ordini già pagati e mai accettati: la chiusura si ferma qui, prima di cambiare qualsiasi cosa
+        if (session == null || session.getIdAgency() == idAgency) {
+            try {
+                requireNoPaidToDecide(tableId, idAgency);
+            } catch (OrderRejectedException e) {
+                Map<String, Object> blocked = errorResp(e.getStatus(), e.getCode());
+                blocked.put("code", e.getCode());
+                blocked.put("message", e.getMessage());
+                return blocked;
+            }
+        }
         if (session == null) {
             // Tavolo occupato senza sessione Mongo (aperto prima delle sessioni al tavolo, o sessione persa):
             // la chiusura deve comunque liberarlo, altrimenti resta occupato e non si può né chiudere né riaprire
@@ -545,6 +556,17 @@ public class TableSessionService {
         } catch (Exception e) {
             ErrorLog.logger.error("Errore chiusura comande della sessione " + sessionId, e);
         }
+    }
+
+    /**
+     * Ordini pagati online e mai accettati sul tavolo (sessione aperta e sessione fissata sul tavolo, se diverse).
+     *
+     * @throws OrderRejectedException 409: vanno accettati o rifiutati prima di chiudere
+     */
+    public void requireNoPaidToDecide(long tableId, long idAgency) {
+        if (tableComandCloser == null) return;
+        String pinned = tableUtils.findByIdAndIdAgencyAndDeleted(tableId, idAgency).map(TableDto::getSessionId).orElse(null);
+        tableComandCloser.requireNoPaidToDecide(idAgency, currentSessionId(tableId, idAgency), pinned);
     }
 
     private void freeTableRow(TableDto t, long idAgency) {
