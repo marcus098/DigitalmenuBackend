@@ -1,6 +1,7 @@
 package com.modules.mainapp.controller;
 
 import com.modules.takeawaymodule.dto.PublicSlotDto;
+import com.modules.authmodule.model.subscription.AppModule;
 import com.modules.authmodule.repository.UserRepository;
 import com.modules.deliverymodule.dto.DeliveryOrderRequest;
 import com.modules.deliverymodule.geo.GeocodingService;
@@ -11,6 +12,7 @@ import com.modules.deliverymodule.service.DeliverySettingsService;
 import com.modules.deliverymodule.service.DeliverySlotService;
 import com.modules.deliverymodule.otp.OtpService;
 import com.modules.mainapp.config.IpRateLimiter;
+import com.modules.mainapp.entitlement.EntitlementService;
 import com.modules.ordermodule.exception.OrderRejectedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +50,7 @@ public class PublicDeliveryController {
     @Autowired private DeliverySlotService slotService;
     @Autowired private DeliveryOrderService orderService;
     @Autowired private OtpService otpService;
+    @Autowired private EntitlementService entitlementService;
     @Autowired private GeocodingService geocodingService;
     @Autowired private IpRateLimiter rateLimiter;
 
@@ -85,6 +88,8 @@ public class PublicDeliveryController {
     @PostMapping("/otp/send")
     public ResponseEntity<?> sendOtp(@RequestBody Map<String, String> body, HttpServletRequest http) {
         String localname = body == null ? null : body.get("localname");
+        // il locale è nel corpo, l'interceptor dei moduli non lo vede: niente SMS se non può ricevere ordini
+        entitlementService.requireForLocalname(localname, AppModule.ONLINE);
         return withAgency(localname, id -> {
             otpService.send(id, body.get("phone"), http.getRemoteAddr());
             return ResponseEntity.ok(Map.of("sent", true));

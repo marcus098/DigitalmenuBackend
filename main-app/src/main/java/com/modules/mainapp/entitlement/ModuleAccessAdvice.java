@@ -2,6 +2,8 @@ package com.modules.mainapp.entitlement;
 
 import com.modules.authmodule.model.subscription.AppModule;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -9,8 +11,12 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import java.io.IOException;
 import java.util.Map;
 
-/** Risposta unica per "modulo non incluso nel pacchetto": 403 {error: MODULE_NOT_ACTIVE, module, message}. */
+/**
+ * Risposta unica per "modulo non incluso nel pacchetto": 403 {error: MODULE_NOT_ACTIVE, module, message}. Prima del
+ * gestore generico (Exception), che altrimenti la trasformerebbe in un 500.
+ */
 @RestControllerAdvice
+@Order(Ordered.HIGHEST_PRECEDENCE)
 public class ModuleAccessAdvice {
 
     static final int STATUS = 403;

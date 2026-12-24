@@ -3,8 +3,10 @@ package com.modules.mainapp.controller;
 import com.modules.authmodule.model.AgencyJpa;
 import com.modules.authmodule.model.subscription.AppModule;
 import com.modules.authmodule.repository.AgencyRepository;
+import com.modules.authmodule.service.SubscriptionRules;
 import com.modules.authmodule.model.subscription.Entitlements;
 import com.modules.mainapp.entitlement.EntitlementService;
+import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
@@ -12,6 +14,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.OffsetDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +30,14 @@ public class EntitlementController {
     @Autowired
     private AgencyRepository agencyRepository;
 
-    /** Locale dell'utente autenticato: {plan, modules, trial, endsAt}. */
+    @Autowired
+    private AuthenticatedUserProvider authUserProvider;
+
+    /**
+     * Locale dell'utente autenticato: {plan, modules, trial, endsAt, baseFreeUntil, baseDue}.
+     * baseFreeUntil = fino a quando il Base è gratis (null se non c'è una data o c'è già un pacchetto a pagamento);
+     * baseDue = quella data è passata e il locale non paga niente né è in prova: solo un avviso, nessuna funzione tolta.
+     */
     @GetMapping("/api/entitlements")
     public ResponseEntity<Map<String, Object>> mine() {
         Entitlements e = entitlementService.current();
@@ -36,6 +46,11 @@ public class EntitlementController {
         body.put("modules", names(e));
         body.put("trial", e.trial());
         body.put("endsAt", e.endsAt() != null ? e.endsAt().toString() : null);
+        AgencyJpa agency = agencyRepository.findByIdAndDeleted(authUserProvider.getAgencyId(), false).orElseThrow();
+        OffsetDateTime now = OffsetDateTime.now();
+        OffsetDateTime baseFreeUntil = SubscriptionRules.baseFreeUntil(agency, now);
+        body.put("baseFreeUntil", baseFreeUntil != null ? baseFreeUntil.toString() : null);
+        body.put("baseDue", SubscriptionRules.baseDue(agency, now));
         return ResponseEntity.ok(body);
     }
 

@@ -119,7 +119,7 @@ public class SuperadminService {
         List<AgencyJpa> agencies = agencyRepository.findAll().stream().filter(a -> !a.isDeleted()).toList();
         Map<Long, AgencyAdminInfoJpa> infos = adminInfos();
         OffsetDateTime now = OffsetDateTime.now();
-        long active = 0, trial = 0, suspended = 0, cancelled = 0, blocked = 0;
+        long active = 0, trial = 0, suspended = 0, cancelled = 0, blocked = 0, baseDue = 0;
         for (AgencyJpa a : agencies) {
             AgencyAdminInfoJpa info = infos.get(a.getId());
             switch (SubscriptionRules.effectiveStatus(a, info)) {
@@ -129,8 +129,9 @@ public class SuperadminService {
                 case CANCELLED -> cancelled++;
             }
             if (SubscriptionRules.isBlocked(a, info, now)) blocked++;
+            if (SubscriptionRules.baseDue(a, info, now)) baseDue++;
         }
-        return new Stats(agencies.size(), active, trial, suspended, cancelled, blocked,
+        return new Stats(agencies.size(), active, trial, suspended, cancelled, blocked, baseDue,
                 orderStats.ordersToday(), orderStats.ordersLast30Days());
     }
 
@@ -144,12 +145,13 @@ public class SuperadminService {
         LocalDate activeFrom = parseLocalDate(body.getActiveFrom(), "activeFrom");
         OffsetDateTime trialEndAt = parseDateTime(body.getTrialEndAt(), "trialEndAt");
         OffsetDateTime billingEndAt = parseDateTime(body.getBillingEndAt(), "billingEndAt");
+        OffsetDateTime newBaseFreeUntil = parseDateTime(body.getBaseFreeUntil(), "baseFreeUntil");
         String subscriptionNumber = cleanText(body.getSubscriptionNumber(), "subscriptionNumber");
         String plan = cleanText(body.getPlan(), "plan");
         // planCode assente o vuoto = locale senza pacchetto assegnato (tutto attivo, come prima dei pacchetti)
         PlanCode planCode = PlanCode.parse(body.getPlanCode());
         if (planCode == null && body.getPlanCode() != null && !body.getPlanCode().isBlank()) {
-            throw badRequest("planCode non valido: usa FREE, SALA, COMPLETO o CUSTOM");
+            throw badRequest("planCode non valido: usa FREE, BASE, SALA, COMPLETO o CUSTOM");
         }
         Set<AppModule> planModules = EnumSet.noneOf(AppModule.class);
         if (planCode == PlanCode.CUSTOM && body.getPlanModules() != null) {
@@ -167,12 +169,14 @@ public class SuperadminService {
         AgencyJpa agency = findAgency(idAgency);
         AgencyAdminInfoJpa existing = adminInfoRepository.findById(idAgency).orElse(null);
         AgencyAdminInfoJpa info = existing != null ? existing : new AgencyAdminInfoJpa(idAgency);
+        OffsetDateTime baseFreeUntil = body.baseFreeUntilSent() ? newBaseFreeUntil : agency.getBaseFreeUntil();
 
         List<String> diff = new ArrayList<>();
         diffField(diff, "status", SubscriptionRules.effectiveStatus(agency, existing), status);
         diffField(diff, "trial", agency.isTrial(), body.getTrial());
         diffField(diff, "trialEndAt", iso(agency.getTrialEndAt()), iso(trialEndAt));
         diffField(diff, "billingEndAt", iso(agency.getBillingEndAt()), iso(billingEndAt));
+        diffField(diff, "baseFreeUntil", iso(agency.getBaseFreeUntil()), iso(baseFreeUntil));
         diffField(diff, "activeFrom", info.getActiveFrom(), activeFrom);
         diffField(diff, "subscriptionNumber", info.getSubscriptionNumber(), subscriptionNumber);
         diffField(diff, "plan", info.getPlan(), plan);
@@ -182,6 +186,7 @@ public class SuperadminService {
         agency.setTrial(body.getTrial());
         agency.setTrialEndAt(trialEndAt);
         agency.setBillingEndAt(billingEndAt);
+        agency.setBaseFreeUntil(baseFreeUntil);
         agency.setPlanCode(planCodeValue);
         agency.setPlanModules(planModulesValue);
         agencyRepository.save(agency);
@@ -305,7 +310,7 @@ public class SuperadminService {
             OrderStatsProvider.AgencyOrderStats os = orders.get(id);
             String phone = a.getPhone() != null && !a.getPhone().isBlank() ? a.getPhone()
                     : admin != null ? admin.getPhoneNumber() : null;
-            Entitlements entitlements = SubscriptionRules.entitlements(a, now);
+            Entitlements entitlements = SubscriptionRules.entitlements(a, info, now);
             out.add(new AgencySummary(
                     id,
                     a.getName(),
@@ -325,6 +330,8 @@ public class SuperadminService {
                     a.isTrial(),
                     iso(a.getTrialEndAt()),
                     iso(a.getBillingEndAt()),
+                    iso(a.getBaseFreeUntil()),
+                    SubscriptionRules.baseDue(a, info, now),
                     SubscriptionRules.isBlocked(a, info, now),
                     providers.getOrDefault(id, PaymentProvider.NONE).name(),
                     tables.getOrDefault(id, 0L),

@@ -205,6 +205,10 @@ class DemoVenueServiceTest {
         verify(encoder).encode(done.password());
         assertEquals(SubscriptionStatus.ACTIVE, info.getSubscriptionStatus());
         assertNotNull(info.getActiveFrom());
+        // i 6 mesi di Base gratuito partono dal passaggio, non dalla creazione della demo
+        assertNotNull(agency.getBaseFreeUntil());
+        assertTrue(java.time.Duration.between(java.time.OffsetDateTime.now().plusMonths(6), agency.getBaseFreeUntil()).abs().toDays() < 2);
+        verify(agencies).save(agency);
         // la password provvisoria non finisce né nel registro né in un eventuale log dell'oggetto
         verify(audit).record(anyLong(), anyString(), eq(7L), any(), argThat(d -> !d.contains(done.password())), anyString());
         assertFalse(done.toString().contains(done.password()));

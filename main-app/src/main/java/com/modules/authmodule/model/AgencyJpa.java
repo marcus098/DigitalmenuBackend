@@ -21,6 +21,8 @@ public class AgencyJpa extends Agency {
     private String planCode;
     /** Moduli del pacchetto CUSTOM, nomi di AppModule separati da virgola. */
     private String planModules;
+    /** Fino a quando il Base è gratis; dopo va pagato, ma niente si spegne da solo. null = nessuna data (locali nati prima). */
+    private OffsetDateTime baseFreeUntil;
     /** Hash BCrypt della password del sito (anteprima riservata). null = sito pubblico. Mai esposto nelle risposte. */
     private String sitePasswordHash;
 
@@ -219,6 +221,15 @@ public class AgencyJpa extends Agency {
 
     public void setPlanModules(String planModules) {
         this.planModules = planModules;
+    }
+
+    @Column(name = "base_free_until")
+    public OffsetDateTime getBaseFreeUntil() {
+        return baseFreeUntil;
+    }
+
+    public void setBaseFreeUntil(OffsetDateTime baseFreeUntil) {
+        this.baseFreeUntil = baseFreeUntil;
     }
 
     @JsonIgnore

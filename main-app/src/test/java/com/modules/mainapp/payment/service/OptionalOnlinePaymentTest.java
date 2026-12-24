@@ -2,6 +2,7 @@ package com.modules.mainapp.payment.service;
 
 import com.modules.common.model.ComandCheckout;
 import com.modules.common.model.enums.ComandStatus;
+import com.modules.mainapp.entitlement.EntitlementService;
 import com.modules.mainapp.payment.PaymentAuthorizationVoidedEvent;
 import com.modules.mainapp.payment.PaymentAuthorizedEvent;
 import com.modules.mainapp.payment.PaymentCompletedEvent;
@@ -332,6 +333,33 @@ class OptionalOnlinePaymentTest {
         verifyCaptured(1, 0);
         assertEquals(PaymentService.STATUS_CANCELED, p.getStatus());
         assertNull(comand.get("paid"));
+    }
+
+    // ── Locale sospeso ───────────────────────────────────────────────────────
+
+    @Test
+    void suspendedVenueReleasesTheCardOfOrdersNobodyAccepted() throws Exception {
+        for (ComandStatus s : List.of(ComandStatus.AWAIT, ComandStatus.PENDING, ComandStatus.PROGRESS)) {
+            for (boolean suspended : List.of(true, false)) {
+                setUp();
+                payments.clear();
+                comandIs(s);
+                PaymentJpa p = payment(1, PaymentService.STATUS_AUTHORIZED);
+                comand.set("paid", true).set("paymentAuthorized", true).set("paymentIntentId", "pi_1");
+                EntitlementService entitlements = mock(EntitlementService.class);
+                when(entitlements.isBlocked(7L)).thenReturn(suspended);
+                ReflectionTestUtils.setField(t.service, "entitlementService", entitlements);
+
+                assertEquals(1, t.service.settleStaleAuthorizations(LocalDateTime.now()));
+
+                // già in cucina: il cibo è stato servito, si incassa come sempre
+                boolean released = suspended && s != ComandStatus.PROGRESS;
+                verifyCanceled(1, released ? 1 : 0);
+                verifyCaptured(1, released ? 0 : 1);
+                assertEquals(!released, comand.get("paid"));
+                if (released) assertEquals(PaymentService.STATUS_CANCELED, p.getStatus());
+            }
+        }
     }
 
     // ── Notifiche ripetute e contemporanee ───────────────────────────────────

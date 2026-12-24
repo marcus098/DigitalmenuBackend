@@ -68,6 +68,7 @@ public class PublicTableSessionController {
         if (req == null || req.getClientSessionId() == null || req.getClientSessionId().isBlank()) {
             return ResponseEntity.status(400).body(Map.of("error", "INVALID_PAYLOAD"));
         }
+        requireSala(sessionId);
         Map<String, Object> resp = tableSessionService.setReady(sessionId, req.getClientSessionId(), req.getDraftOrder());
         int status = TableSessionService.extractStatus(resp);
         return ResponseEntity.status(status).body(resp);
@@ -89,9 +90,15 @@ public class PublicTableSessionController {
         if (cs == null || cs.isBlank()) {
             return ResponseEntity.status(400).body(Map.of("error", "INVALID_PAYLOAD"));
         }
+        requireSala(sessionId);
         Map<String, Object> resp = tableSessionService.submit(sessionId, cs);
         int status = TableSessionService.extractStatus(resp);
         return ResponseEntity.status(status).body(resp);
+    }
+
+    /** Una sessione già aperta non basta per ordinare: il locale può aver perso il modulo (o essere sospeso) da allora. */
+    private void requireSala(String sessionId) {
+        entitlementService.requireForAgency(tableSessionService.agencyOf(sessionId), AppModule.SALA);
     }
 
     // ----------- request DTOs -----------

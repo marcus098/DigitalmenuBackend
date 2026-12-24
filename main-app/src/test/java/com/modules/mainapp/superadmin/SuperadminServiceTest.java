@@ -148,6 +148,46 @@ class SuperadminServiceTest {
     }
 
     @Test
+    void baseFreeUntilIsEditableAuditedAndCounted() {
+        agency.setTrial(false);
+        agency.setPlanCode("FREE");
+        SubscriptionUpdate u = update("ACTIVE", false);
+        u.setPlanCode("FREE");
+        u.setBaseFreeUntil("2026-01-31");
+        AgencySummary s = service.updateSubscription(7L, u, actor);
+        OffsetDateTime saved = agency.getBaseFreeUntil();
+        assertTrue(OffsetDateTime.parse("2026-01-31T23:59:59+01:00").isEqual(saved));
+        assertEquals(saved.toString(), s.baseFreeUntil());
+        assertTrue(s.baseDue());
+        verify(audit).record(anyLong(), any(), eq(7L), any(), contains("baseFreeUntil: null -> " + saved), any());
+        when(agencies.findAll()).thenReturn(List.of(agency));
+        assertEquals(1, service.stats().baseDue());
+
+        // chi ha disdetto non va più contattato
+        SubscriptionUpdate gone = update("CANCELLED", false);
+        gone.setPlanCode("FREE");
+        assertFalse(service.updateSubscription(7L, gone, actor).baseDue());
+        assertEquals(0, service.stats().baseDue());
+
+        // pannello non ancora aggiornato: il campo non arriva e la data resta. Base a pagamento: non deve più niente
+        SubscriptionUpdate old = update("ACTIVE", false);
+        old.setPlanCode("BASE");
+        AgencySummary paying = service.updateSubscription(7L, old, actor);
+        assertEquals("BASE", paying.effectivePlan());
+        assertEquals(saved.toString(), paying.baseFreeUntil(), "il pannello vede la data salvata");
+        assertFalse(paying.baseDue());
+        assertEquals(0, service.stats().baseDue());
+
+        // inviato vuoto: data tolta
+        SubscriptionUpdate cleared = update("ACTIVE", false);
+        cleared.setBaseFreeUntil(null);
+        assertNull(service.updateSubscription(7L, cleared, actor).baseFreeUntil());
+        SubscriptionUpdate bad = update("ACTIVE", false);
+        bad.setBaseFreeUntil("31/01/2026");
+        assertEquals(400, status(() -> service.updateSubscription(7L, bad, actor)));
+    }
+
+    @Test
     void suspendedSummaryIsBlocked() {
         SubscriptionUpdate u = update("SUSPENDED", false);
         u.setBillingEndAt("2030-01-01T00:00:00Z");

@@ -39,6 +39,18 @@ class ModuleAccessRulesTest {
     }
 
     @Test
+    void ridareISoldiERegistrareUnPagamentoGiaFattoRestaPossibile() {
+        assertNull(ModuleAccessRules.required("/api/payments/12/refund"));
+        assertNull(ModuleAccessRules.required("/api/payments/12/cancel"));
+        assertNull(ModuleAccessRules.required("/api/payments/by-comand/abc_1"));
+        assertNull(ModuleAccessRules.required("/api/public/payments/sumup/damario/sync/co_1"));
+        for (String path : new String[]{"/api/payments", "/api/payments/provider/active", "/api/payments/settings",
+                "/api/payments/x/refund", "/api/public/payments/intent/damario"}) {
+            assertArrayEquals(new AppModule[]{AppModule.ONLINE}, ModuleAccessRules.required(path), path);
+        }
+    }
+
+    @Test
     void unPrefissoSimileNonCombacia() {
         assertNull(ModuleAccessRules.required("/api/tablesomething"));
         assertNull(ModuleAccessRules.required("/api/public/cards/ABC"));

@@ -55,6 +55,6 @@ public class ModuleAccessInterceptor implements HandlerInterceptor {
         CustomUserDetails details = authUserProvider.getCurrentDetails();
         if (details == null) return Optional.empty();
         long idAgency = authUserProvider.getAuthenticatedUser().getIdAgency();
-        return idAgency > 0 ? entitlementService.forAgency(idAgency) : Optional.empty();
+        return idAgency > 0 ? entitlementService.forStaffOf(idAgency) : Optional.empty();
     }
 }

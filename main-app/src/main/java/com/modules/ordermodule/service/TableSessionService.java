@@ -204,6 +204,11 @@ public class TableSessionService {
         return buildStateResponse(opt.get(), clientSessionId, false);
     }
 
+    /** Locale della sessione, null se non esiste. */
+    public Long agencyOf(String sessionId) {
+        return tableSessionRepository.findById(sessionId).map(TableSessionJpa::getIdAgency).orElse(null);
+    }
+
     public Map<String, Object> getWaiterState(String sessionId) {
         Optional<TableSessionJpa> opt = tableSessionRepository.findById(sessionId);
         if (opt.isEmpty()) return null;

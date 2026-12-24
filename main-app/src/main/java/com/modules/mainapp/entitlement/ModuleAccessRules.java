@@ -3,6 +3,7 @@ package com.modules.mainapp.entitlement;
 import com.modules.authmodule.model.subscription.AppModule;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import static com.modules.authmodule.model.subscription.AppModule.*;
 
@@ -20,11 +21,18 @@ final class ModuleAccessRules {
         return new Rule(prefix, anyOf);
     }
 
-    /** Chiamate fatte da dispositivi o provider con un token nel percorso: nessun locale da controllare qui. */
+    /**
+     * Chiamate fatte da dispositivi o provider con un token nel percorso: nessun locale da controllare qui. E il ritorno
+     * del cliente da un pagamento SumUp già fatto: va registrato anche se nel frattempo il locale ha perso il modulo.
+     */
     static final List<String> EXCLUDED = List.of(
             "/api/payments/webhook/",
+            "/api/public/payments/sumup/",
             "/api/printers/cloudprnt/",
             "/api/printers/bridge/");
+
+    /** Restituire i soldi a un cliente resta sempre possibile, con qualsiasi pacchetto. */
+    static final Pattern GIVE_BACK = Pattern.compile("/api/payments/(\\d+/(refund|cancel)|by-comand/[^/]+)/?");
 
     /** In ordine: vince il primo prefisso che combacia. */
     static final List<Rule> RULES = List.of(
@@ -62,6 +70,7 @@ final class ModuleAccessRules {
         for (String excluded : EXCLUDED) {
             if (path.startsWith(excluded)) return null;
         }
+        if (GIVE_BACK.matcher(path).matches()) return null;
         for (Rule r : RULES) {
             if (path.equals(r.prefix()) || path.startsWith(r.prefix() + "/")) return r.anyOf();
         }

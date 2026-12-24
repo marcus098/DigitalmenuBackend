@@ -10,6 +10,7 @@ import com.modules.authmodule.repository.AgencyRepository;
 import com.modules.authmodule.repository.UserRepository;
 import com.modules.authmodule.repository.superadmin.AgencyAdminInfoRepository;
 import com.modules.authmodule.service.AuthService;
+import com.modules.authmodule.service.SubscriptionRules;
 import com.modules.common.dto.StyleDto;
 import com.modules.common.finders.StyleUtils;
 import com.modules.common.logs.errorlog.ErrorLog;
@@ -150,6 +151,7 @@ public class DemoVenueService {
      * Il cliente ha accettato: l'account tecnico diventa il suo, con la sua email e una password provvisoria che si
      * vede solo in questa risposta (nel database c'è l'hash, nel registro niente). Il titolare la cambia dal Profilo.
      * Menu, sito, pacchetto e password del sito non cambiano; da qui in poi il locale non è più eliminabile come demo.
+     * I mesi di Base gratuito partono oggi, come per chi si registra da solo.
      */
     @Transactional
     public DemoVenueActivated activate(long idAgency, DemoVenueActivate body, SuperadminService.Actor actor) {
@@ -182,7 +184,10 @@ public class DemoVenueService {
         info.setUpdatedBy(actor.id());
         adminInfoRepository.save(info);
 
-        audit(actor, idAgency, "locale demo attivato per il titolare " + email);
+        agency.setBaseFreeUntil(SubscriptionRules.newBaseFreeUntil(OffsetDateTime.now()));
+        agencyRepository.save(agency);
+
+        audit(actor, idAgency, "locale demo attivato per il titolare " + email + "; baseFreeUntil: " + agency.getBaseFreeUntil());
         ErrorLog.logger.info("Superadmin {}: attivato il locale demo {} ({})", actor.id(), idAgency, agency.getName());
         return new DemoVenueActivated(email, password);
     }

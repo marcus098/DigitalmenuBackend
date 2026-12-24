@@ -99,6 +99,16 @@ class SignupTest {
     }
 
     @Test
+    void localeNuovo_provaDi30GiorniESeiMesiDiBaseGratis() {
+        assertEquals(200, signup("Pizzeria Anna", null).getStatusCode().value());
+        ArgumentCaptor<AgencyJpa> saved = ArgumentCaptor.forClass(AgencyJpa.class);
+        verify(agencies).save(saved.capture());
+        assertTrue(saved.getValue().isTrial());
+        long days = java.time.Duration.between(java.time.OffsetDateTime.now(), saved.getValue().getBaseFreeUntil()).toDays();
+        assertTrue(days >= 180 && days <= 185, "giorni: " + days);
+    }
+
+    @Test
     void emailGiaRegistrata_409ConMessaggio_eNienteCreato() {
         when(users.findFirstByEmail("anna@example.com")).thenReturn(Optional.of(new User()));
 

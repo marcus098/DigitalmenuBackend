@@ -10,6 +10,7 @@ import com.modules.common.model.Comand;
 import com.modules.common.model.ComandFromTable;
 import com.modules.common.model.ComandFromWaiter;
 import com.modules.common.model.enums.ComandStatus;
+import com.modules.mainapp.entitlement.EntitlementService;
 import com.modules.mainapp.payment.ComandTotalCalculator;
 import com.modules.mainapp.payment.dto.PaymentIntentResponse;
 import com.modules.mainapp.payment.entity.AgencyPaymentAccountJpa;
@@ -96,6 +97,9 @@ public class PaymentService implements ComandPaymentOperations {
 
     @Autowired
     private PaymentAccountService accountService;
+
+    @Autowired(required = false)
+    private EntitlementService entitlementService;
 
     @Autowired
     private PaymentTransitions transitions;
@@ -323,6 +327,11 @@ public class PaymentService implements ComandPaymentOperations {
         return Boolean.TRUE.equals(c.getPaid()) || Boolean.TRUE.equals(c.getPaymentAuthorized()) || c.getCheckout() != null;
     }
 
+    /** Non ancora presa in carico: gli ordini al tavolo nascono AWAIT, asporto e domicilio PENDING. */
+    private static boolean neverAccepted(Comand c) {
+        return c.getStatus() == ComandStatus.AWAIT || c.getStatus() == ComandStatus.PENDING;
+    }
+
     /**
      * Autorizzazione appena arrivata per una comanda che non va più pagata. Comanda eliminata: si annulla tutto; già
      * pagata in altro modo: si annulla SOLO quella, il pagamento valido non viene toccato. Se il provider rifiuta ci
@@ -399,7 +408,7 @@ public class PaymentService implements ComandPaymentOperations {
     /**
      * Job di sicurezza: autorizzazioni ferme da più di {@link #AUTO_CAPTURE_AFTER} (il locale non ha aggiornato lo
      * stato della comanda). Comanda attiva → incasso; eliminata o assente, o già pagata in altro modo → annullamento
-     * (nessuna commissione);
+     * (nessuna commissione); mai accettata e locale ora sospeso → annullamento: nessuno la servirà;
      * ancora in attesa di pagamento/approvazione → gestita dai job delle comande.
      *
      * @return numero di autorizzazioni incassate o annullate
@@ -412,7 +421,8 @@ public class PaymentService implements ComandPaymentOperations {
                 Optional<Comand> c = p.getComandId() != null ? mongoComandRepository.findById(p.getComandId()) : Optional.empty();
                 if (c.isPresent() && ComandFlowRules.isWaitingStatus(c.get().getStatus())) continue;
                 boolean done;
-                if (c.isEmpty() || c.get().getStatus() == ComandStatus.DELETED || isSurplus(p, c.get())) {
+                if (c.isEmpty() || c.get().getStatus() == ComandStatus.DELETED || isSurplus(p, c.get())
+                        || (neverAccepted(c.get()) && entitlementService != null && entitlementService.isBlocked(p.getIdAgency()))) {
                     done = providerOf(p).cancel(p);
                 } else {
                     done = providerOf(p).capture(p);

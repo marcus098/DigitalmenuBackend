@@ -383,6 +383,7 @@ public class AuthService {
             agency.setTrial(true);
             agency.setTrialEndAt(trialEnd);
             agency.setBillingEndAt(trialEnd);
+            agency.setBaseFreeUntil(SubscriptionRules.newBaseFreeUntil(OffsetDateTime.now()));
             agency = agencyRepository.save(agency);
 
             String optEmail = utilities.generateOtpEmailCode();

@@ -21,17 +21,21 @@ public final class SuperadminDtos {
             String activeFrom,
             String subscriptionNumber,
             String plan,
-            /** Pacchetto assegnato (FREE, SALA, COMPLETO, CUSTOM) o null per i locali nati prima dei pacchetti. */
+            /** Pacchetto assegnato (FREE, BASE, SALA, COMPLETO, CUSTOM) o null per i locali nati prima dei pacchetti. */
             String planCode,
             /** Moduli scelti per il pacchetto CUSTOM. */
             List<String> planModules,
-            /** Pacchetto e moduli in vigore adesso, dopo prova e scadenze. */
+            /** Pacchetto e moduli in vigore adesso, dopo prova, scadenze e sospensione. */
             String effectivePlan,
             List<String> effectiveModules,
             String subscriptionStatus,
             boolean trial,
             String trialEndAt,
             String billingEndAt,
+            /** Fine del Base gratuito, com'è salvata (anche se c'è un pacchetto a pagamento); null = nessuna data. */
+            String baseFreeUntil,
+            /** Da contattare: Base gratuito finito o Base a pagamento scaduto, senza altro pacchetto valido, prova o disdetta. */
+            boolean baseDue,
             boolean blocked,
             String paymentProvider,
             long tablesCount,
@@ -63,8 +67,9 @@ public final class SuperadminDtos {
     public record ImpersonationResponse(String token, String expiresAt, AgencyRef agency, AuthResponse auth) {
     }
 
+    /** baseDue = locali da contattare per il Base a pagamento (vedi AgencySummary.baseDue). */
     public record Stats(long agencies, long active, long trial, long suspended, long cancelled, long blocked,
-                        long ordersToday, long ordersLast30Days) {
+                        long baseDue, long ordersToday, long ordersLast30Days) {
     }
 
     // ── request ──
@@ -79,6 +84,8 @@ public final class SuperadminDtos {
         private Boolean trial;
         private String trialEndAt;
         private String billingEndAt;
+        private String baseFreeUntil;
+        private boolean baseFreeUntilSent;
 
         public String getActiveFrom() { return activeFrom; }
         public void setActiveFrom(String activeFrom) { this.activeFrom = activeFrom; }
@@ -98,6 +105,10 @@ public final class SuperadminDtos {
         public void setTrialEndAt(String trialEndAt) { this.trialEndAt = trialEndAt; }
         public String getBillingEndAt() { return billingEndAt; }
         public void setBillingEndAt(String billingEndAt) { this.billingEndAt = billingEndAt; }
+        public String getBaseFreeUntil() { return baseFreeUntil; }
+        public void setBaseFreeUntil(String baseFreeUntil) { this.baseFreeUntil = baseFreeUntil; this.baseFreeUntilSent = true; }
+        /** false = campo assente nella richiesta (pannello non ancora aggiornato): la data salvata non si tocca. */
+        boolean baseFreeUntilSent() { return baseFreeUntilSent; }
     }
 
     public record NoteCreate(String text, Boolean pinned) {

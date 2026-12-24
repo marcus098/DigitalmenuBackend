@@ -3,8 +3,12 @@ package com.modules.mainapp.entitlement;
 import com.modules.authmodule.model.AgencyJpa;
 import com.modules.authmodule.model.subscription.AppModule;
 import com.modules.authmodule.model.subscription.Entitlements;
+import com.modules.authmodule.model.superadmin.AgencyAdminInfoJpa;
 import com.modules.authmodule.repository.AgencyRepository;
+import com.modules.authmodule.repository.UserRepository;
+import com.modules.authmodule.repository.superadmin.AgencyAdminInfoRepository;
 import com.modules.authmodule.service.SubscriptionRules;
+import com.modules.servletconfiguration.model.CustomUserDetails;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
 import com.modules.tablemodule.repository.TableEntityRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,23 +27,52 @@ public class EntitlementService {
     private AuthenticatedUserProvider authUserProvider;
     @Autowired
     private TableEntityRepository tableRepository;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private AgencyAdminInfoRepository adminInfoRepository;
 
     /** Locale dell'utente autenticato. */
     public Entitlements current() {
-        return forAgency(authUserProvider.getAgencyId()).orElseThrow();
+        return forStaffOf(authUserProvider.getAgencyId()).orElseThrow();
+    }
+
+    /**
+     * Per una richiesta dello staff di quel locale. L'accesso di supporto di Axiom vede e usa tutto ciò che il pacchetto
+     * prevede anche se il locale è sospeso: serve proprio a sistemarlo.
+     */
+    public Optional<Entitlements> forStaffOf(long idAgency) {
+        CustomUserDetails details = authUserProvider.getCurrentDetails();
+        if (details == null || !details.isImpersonated()) return forAgency(idAgency);
+        return agencyRepository.findByIdAndDeleted(idAgency, false)
+                .map(a -> SubscriptionRules.entitlements(a, OffsetDateTime.now()));
     }
 
     public Optional<Entitlements> forAgency(long idAgency) {
-        return agencyRepository.findByIdAndDeleted(idAgency, false).map(EntitlementService::of);
+        return agencyRepository.findByIdAndDeleted(idAgency, false).map(this::of);
     }
 
+    /** {@code localname}: nome del locale o, come accettano gli endpoint pubblici, username di un suo utente. */
     public Optional<Entitlements> forLocalname(String localname) {
         if (localname == null || localname.isBlank()) return Optional.empty();
-        return agencyRepository.findByNameAndDeleted(localname, false).map(EntitlementService::of);
+        return agencyRepository.findByNameAndDeleted(localname, false)
+                .or(() -> userRepository.findByUsernameAndDeleted(localname, false)
+                        .filter(u -> u.getIdAgency() != null)
+                        .flatMap(u -> agencyRepository.findByIdAndDeleted(u.getIdAgency(), false)))
+                .map(this::of);
     }
 
-    public static Entitlements of(AgencyJpa agency) {
-        return SubscriptionRules.entitlements(agency, OffsetDateTime.now());
+    private Entitlements of(AgencyJpa agency) {
+        return SubscriptionRules.entitlements(agency, adminInfo(agency.getId()), OffsetDateTime.now());
+    }
+
+    private AgencyAdminInfoJpa adminInfo(long idAgency) {
+        return adminInfoRepository.findById(idAgency).orElse(null);
+    }
+
+    /** Locale sospeso o disdetto da Axiom. */
+    public boolean isBlocked(long idAgency) {
+        return SubscriptionRules.isBlocked(null, adminInfo(idAgency), OffsetDateTime.now());
     }
 
     public boolean agencyHas(long idAgency, AppModule module) {
@@ -48,8 +81,11 @@ public class EntitlementService {
 
     /** Per gli endpoint pubblici che conoscono solo il tavolo: lancia se il locale del tavolo non ha il modulo. */
     public void requireForTable(long tableId, AppModule module) {
-        Long idAgency = tableRepository.findById(tableId).map(t -> t.getIdAgency()).orElse(null);
-        // tavolo inesistente: ci pensa il servizio a rispondere 404
+        requireForAgency(tableRepository.findById(tableId).map(t -> t.getIdAgency()).orElse(null), module);
+    }
+
+    /** null = tavolo o sessione inesistente: ci pensa il servizio a rispondere 404. */
+    public void requireForAgency(Long idAgency, AppModule module) {
         if (idAgency != null && !agencyHas(idAgency, module)) {
             throw new ModuleNotActiveException(module);
         }
