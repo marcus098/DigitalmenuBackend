@@ -113,6 +113,18 @@ public final class SuperadminDtos {
     public record DemoVenueCreate(String localname, String name, String ownerEmail, String sitePassword, Integer trialDays) {
     }
 
+    /** Passaggio di un locale demo al titolare vero. */
+    public record DemoVenueActivate(String ownerEmail, String ownerName, String ownerSurname, String ownerPhone) {
+    }
+
+    /** password: provvisoria, restituita solo qui e mai registrata. */
+    public record DemoVenueActivated(String email, String password) {
+        @Override
+        public String toString() {
+            return "DemoVenueActivated[email=" + email + "]";
+        }
+    }
+
     public record DemoVenueCreated(long id, String localname, String trialEndAt) {
     }
 }

@@ -171,4 +171,46 @@ class DemoVenueServiceTest {
         assertNotEquals(EMAIL, owner.getEmail());
         assertNotEquals("osteria-prova", owner.getUsername());
     }
+
+    @Test
+    void activationHandsTheVenueToTheRealOwner() {
+        AgencyJpa agency = new AgencyJpa("Osteria Prova", "osteria-prova");
+        agency.setId(7L);
+        when(agencies.findByIdAndDeleted(7L, false)).thenReturn(Optional.of(agency));
+        User owner = new User("osteria-prova", "Osteria Prova", "(demo)", EMAIL, "vecchio", Role.ROLE_ADMIN, 7L, "", null, null, true);
+        owner.setId(42L);
+        when(users.findFirstByIdAgencyAndRoleAndDeletedOrderByCreatedAtAscIdAsc(7L, "ROLE_ADMIN", false)).thenReturn(Optional.of(owner));
+        AgencyAdminInfoJpa info = new AgencyAdminInfoJpa(7L);
+        info.setPlan("DEMO");
+        when(infos.findById(7L)).thenReturn(Optional.of(info));
+        SuperadminDtos.DemoVenueActivate body = new SuperadminDtos.DemoVenueActivate(" anna@osteria.it ", "Anna", "Bianchi", "045 123");
+
+        assertEquals(400, status(() -> service.activate(7L, null, actor)));
+        assertEquals(400, status(() -> service.activate(7L, new SuperadminDtos.DemoVenueActivate("no", "Anna", null, null), actor)));
+        assertEquals(400, status(() -> service.activate(7L, new SuperadminDtos.DemoVenueActivate("anna@osteria.it", " ", null, null), actor)));
+        assertEquals(404, status(() -> service.activate(99L, body, actor)));
+        User other = new User();
+        other.setId(50L);
+        when(users.findAllByEmailIgnoreCase("anna@osteria.it")).thenReturn(List.of(other));
+        assertEquals(409, status(() -> service.activate(7L, body, actor)));
+        when(users.findAllByEmailIgnoreCase("anna@osteria.it")).thenReturn(List.of());
+        assertEquals(EMAIL, owner.getEmail());
+
+        SuperadminDtos.DemoVenueActivated done = service.activate(7L, body, actor);
+        assertEquals("anna@osteria.it", done.email());
+        assertEquals("anna@osteria.it", owner.getEmail());
+        assertEquals("Anna", owner.getName());
+        assertEquals("hash", owner.getPassword());
+        assertEquals(12, done.password().length());
+        verify(encoder).encode(done.password());
+        assertEquals(SubscriptionStatus.ACTIVE, info.getSubscriptionStatus());
+        assertNotNull(info.getActiveFrom());
+        // la password provvisoria non finisce né nel registro né in un eventuale log dell'oggetto
+        verify(audit).record(anyLong(), anyString(), eq(7L), any(), argThat(d -> !d.contains(done.password())), anyString());
+        assertFalse(done.toString().contains(done.password()));
+
+        // non è più una demo: né seconda attivazione né eliminazione
+        assertEquals(409, status(() -> service.activate(7L, body, actor)));
+        assertEquals(409, status(() -> service.delete(7L, actor)));
+    }
 }

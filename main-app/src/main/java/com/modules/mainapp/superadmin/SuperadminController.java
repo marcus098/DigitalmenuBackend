@@ -50,6 +50,13 @@ public class SuperadminController {
         return wrap(() -> demoVenueService.create(body, actor(request)));
     }
 
+    /** Passa un locale demo al titolare vero; la password provvisoria è solo in questa risposta. */
+    @PostMapping("/demo-venues/{id}/activate")
+    public ResponseEntity<?> activateDemoVenue(@PathVariable long id, @RequestBody(required = false) DemoVenueActivate body,
+                                               HttpServletRequest request) {
+        return wrap(() -> demoVenueService.activate(id, body, actor(request)));
+    }
+
     /** Elimina un locale demo; gli altri locali rispondono 409. */
     @DeleteMapping("/demo-venues/{id}")
     public ResponseEntity<?> deleteDemoVenue(@PathVariable long id, HttpServletRequest request) {

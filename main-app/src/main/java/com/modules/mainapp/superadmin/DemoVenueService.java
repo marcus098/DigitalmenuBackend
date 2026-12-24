@@ -16,6 +16,8 @@ import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.common.model.enums.Role;
 import com.modules.common.utilities.Utilities;
 import com.modules.mainapp.siteaccess.SiteAccessService;
+import com.modules.mainapp.superadmin.SuperadminDtos.DemoVenueActivate;
+import com.modules.mainapp.superadmin.SuperadminDtos.DemoVenueActivated;
 import com.modules.mainapp.superadmin.SuperadminDtos.DemoVenueCreate;
 import com.modules.mainapp.superadmin.SuperadminDtos.DemoVenueCreated;
 import org.springframework.http.HttpStatus;
@@ -26,6 +28,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.Base64;
 import java.util.regex.Pattern;
@@ -35,16 +38,18 @@ import java.util.regex.Pattern;
  * riservata), con tutti i moduli in prova e senza inviare email a nessuno.
  * <p>
  * Il titolare è un utente tecnico con una password casuale che non viene mai restituita: si lavora sul locale con
- * l'accesso di supporto ({@link SuperadminService#impersonate}). Se il cliente accetta, prima di attivarlo va
- * assegnato l'account al titolare vero.
+ * l'accesso di supporto ({@link SuperadminService#impersonate}). Se il cliente accetta, {@link #activate}
+ * assegna l'account al titolare vero.
  * <p>
  * L'etichetta {@link #DEMO_PLAN} nel campo "plan" distingue i locali demo: solo questi si possono eliminare da qui.
- * Quando il locale diventa un cliente, dal pannello si cambia l'etichetta e non è più eliminabile.
+ * Con l'attivazione l'etichetta cambia e il locale non è più eliminabile da qui.
  */
 @Service
 public class DemoVenueService {
 
     public static final String DEMO_PLAN = "DEMO";
+    /** Etichetta dopo l'attivazione: si può cambiare liberamente dal pannello. */
+    static final String ACTIVATED_PLAN = "Attivato da demo";
     static final int DEFAULT_TRIAL_DAYS = 90;
     static final int MAX_TRIAL_DAYS = 365;
     static final int NAME_MAX = 100;
@@ -142,15 +147,53 @@ public class DemoVenueService {
     }
 
     /**
+     * Il cliente ha accettato: l'account tecnico diventa il suo, con la sua email e una password provvisoria che si
+     * vede solo in questa risposta (nel database c'è l'hash, nel registro niente). Il titolare la cambia dal Profilo.
+     * Menu, sito, pacchetto e password del sito non cambiano; da qui in poi il locale non è più eliminabile come demo.
+     */
+    @Transactional
+    public DemoVenueActivated activate(long idAgency, DemoVenueActivate body, SuperadminService.Actor actor) {
+        if (body == null) throw error(HttpStatus.BAD_REQUEST, "Dati mancanti");
+        String email = text(body.ownerEmail());
+        String name = text(body.ownerName());
+        if (!EMAIL.matcher(email).matches()) throw error(HttpStatus.BAD_REQUEST, "Email del titolare non valida");
+        if (name.isEmpty() || name.length() > NAME_MAX) throw error(HttpStatus.BAD_REQUEST, "Nome del titolare obbligatorio");
+        AgencyJpa agency = findDemo(idAgency);
+        User owner = userRepository.findFirstByIdAgencyAndRoleAndDeletedOrderByCreatedAtAscIdAsc(
+                        idAgency, Role.ROLE_ADMIN.name(), false)
+                .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Nessun amministratore attivo per questo locale"));
+        boolean taken = userRepository.findAllByEmailIgnoreCase(email).stream().anyMatch(u -> !u.getId().equals(owner.getId()));
+        if (taken) throw error(HttpStatus.CONFLICT, "Email già usata da un altro account DineUp");
+
+        String password = temporaryPassword();
+        owner.setEmail(email);
+        owner.setName(name);
+        owner.setSurname(text(body.ownerSurname()));
+        owner.setPhoneNumber(text(body.ownerPhone()));
+        owner.setPassword(passwordEncoder.encode(password));
+        owner.setEmailConfirmed(true);
+        userRepository.save(owner);
+
+        AgencyAdminInfoJpa info = adminInfoRepository.findById(idAgency).orElseGet(() -> new AgencyAdminInfoJpa(idAgency));
+        info.setPlan(ACTIVATED_PLAN);
+        info.setSubscriptionStatus(SubscriptionStatus.ACTIVE);
+        info.setActiveFrom(LocalDate.now(SuperadminService.PANEL_ZONE));
+        info.setUpdatedAt(Instant.now());
+        info.setUpdatedBy(actor.id());
+        adminInfoRepository.save(info);
+
+        audit(actor, idAgency, "locale demo attivato per il titolare " + email);
+        ErrorLog.logger.info("Superadmin {}: attivato il locale demo {} ({})", actor.id(), idAgency, agency.getName());
+        return new DemoVenueActivated(email, password);
+    }
+
+    /**
      * Elimina un locale demo (es. il locale contattato non è interessato): cancellazione logica come nel resto
      * dell'app, il sito risponde subito "non trovato". Nome ed email tornano liberi.
      */
     @Transactional
     public void delete(long idAgency, SuperadminService.Actor actor) {
-        AgencyJpa agency = agencyRepository.findByIdAndDeleted(idAgency, false)
-                .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Locale non trovato"));
-        boolean demo = adminInfoRepository.findById(idAgency).map(i -> DEMO_PLAN.equals(i.getPlan())).orElse(false);
-        if (!demo) throw error(HttpStatus.CONFLICT, "Non è un locale demo: non si può eliminare da qui");
+        AgencyJpa agency = findDemo(idAgency);
 
         OffsetDateTime now = OffsetDateTime.now();
         for (User u : userRepository.findAllByIdAgencyOrderByCreatedAtAscIdAsc(idAgency)) {
@@ -175,6 +218,22 @@ public class DemoVenueService {
      */
     private void audit(SuperadminService.Actor actor, long idAgency, String detail) {
         auditService.record(actor.id(), actor.email(), idAgency, SuperadminAction.SUBSCRIPTION_UPDATE, detail, actor.ip());
+    }
+
+    private AgencyJpa findDemo(long idAgency) {
+        AgencyJpa agency = agencyRepository.findByIdAndDeleted(idAgency, false)
+                .orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Locale non trovato"));
+        boolean demo = adminInfoRepository.findById(idAgency).map(i -> DEMO_PLAN.equals(i.getPlan())).orElse(false);
+        if (!demo) throw error(HttpStatus.CONFLICT, "Non è un locale demo: operazione non possibile da qui");
+        return agency;
+    }
+
+    /** 12 caratteri facili da dettare: niente 0/O, 1/l/I. */
+    private static String temporaryPassword() {
+        String alphabet = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789";
+        StringBuilder sb = new StringBuilder(12);
+        for (int i = 0; i < 12; i++) sb.append(alphabet.charAt(RANDOM.nextInt(alphabet.length())));
+        return sb.toString();
     }
 
     private static String randomPassword() {
