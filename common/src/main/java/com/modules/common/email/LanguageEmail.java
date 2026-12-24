@@ -17,7 +17,7 @@ public class LanguageEmail {
             map.put("par2", "Clicca sul pulsante qui sotto per verificare il tuo indirizzo e-mail e usufruire dei servizi per il tuo locale!");
             map.put("par3", "Clicca qui per confermare");
             map.put("par4", "Grazie,");
-            map.put("par5", "The Weitmenu Team");
+            map.put("par5", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Confirmar Cuenta");
             map.put("par0", "¡Bienvenido/a ");
@@ -25,7 +25,7 @@ public class LanguageEmail {
             map.put("par2", "Haz clic en el botón de abajo para verificar tu dirección de correo electrónico y disfrutar de los servicios para tu local.");
             map.put("par3", "Haz clic aquí para confirmar");
             map.put("par4", "Gracias,");
-            map.put("par5", "El equipo de Weitmenu");
+            map.put("par5", "El equipo de DineUp");
         } else {
             map.put("title", "Confirm Account");
             map.put("par0", "Welcome ");
@@ -33,7 +33,7 @@ public class LanguageEmail {
             map.put("par2", "Click the button below to verify your email address and access the services for your establishment!");
             map.put("par3", "Click here to confirm");
             map.put("par4", "Thank you,");
-            map.put("par5", "The Weitmenu Team");
+            map.put("par5", "The DineUp Team");
         }
         return map;
     }
@@ -48,7 +48,7 @@ public class LanguageEmail {
             map.put("par3", "Ti consigliamo gentilmente di assicurarti di avere fondi sufficienti nel tuo conto per garantire il corretto addebito e evitare problemi relativi al rinnovo dell'abbonamento.");
             map.put("par4", "Se desideri apportare modifiche al tuo abbonamento o se hai domande riguardo al processo di rinnovo automatico, ti preghiamo di contattarci quanto prima. Saremo lieti di assisterti e fornirti tutte le informazioni necessarie.");
             map.put("par5", "Grazie,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Vencimiento de la suscripción");
             map.put("par0", "Hola ");
@@ -57,7 +57,7 @@ public class LanguageEmail {
             map.put("par3", "Te recomendamos amablemente asegurarte de tener fondos suficientes en tu cuenta para garantizar el cargo correcto y evitar problemas relacionados con la renovación de la suscripción.");
             map.put("par4", "Si deseas realizar cambios en tu suscripción o tienes preguntas sobre el proceso de renovación automática, por favor contáctanos lo antes posible. Estaremos encantados de ayudarte y proporcionarte toda la información necesaria.");
             map.put("par5", "Gracias,");
-            map.put("par6", "El equipo de Weitmenu");
+            map.put("par6", "El equipo de DineUp");
         } else {
             map.put("title", "Subscription Expiration");
             map.put("par0", "Hello ");
@@ -66,7 +66,7 @@ public class LanguageEmail {
             map.put("par3", "We kindly advise you to ensure that you have sufficient funds in your account to ensure the correct charge and avoid problems related to the renewal of the subscription.");
             map.put("par4", "If you wish to make changes to your subscription or if you have any questions about the automatic renewal process, please contact us as soon as possible. We will be happy to assist you and provide you with all the necessary information.");
             map.put("par5", "Thank you,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "The DineUp Team");
         }
         return map;
     }
@@ -81,7 +81,7 @@ public class LanguageEmail {
             map.put("par3", "Aggiornare i tuoi dati è facile: basta accedere al tuo account e seguire le istruzioni per inserire i dettagli della carta.");
             map.put("par4", "Se hai domande o necessiti di assistenza, non esitare a contattarci.");
             map.put("par5", "Grazie,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Scadenza prova");
             map.put("par0", "Ciao ");
@@ -90,7 +90,7 @@ public class LanguageEmail {
             map.put("par3", "Aggiornare i tuoi dati è facile: basta accedere al tuo account e seguire le istruzioni per inserire i dettagli della carta.");
             map.put("par4", "Se hai domande o necessiti di assistenza, non esitare a contattarci.");
             map.put("par5", "Grazie,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "Il team DineUp");
         } else {
             map.put("title", "Trial Expiration");
             map.put("par0", "Hello ");
@@ -99,7 +99,7 @@ public class LanguageEmail {
             map.put("par3", "Updating your information is easy: just log in to your account and follow the instructions to enter your card details.");
             map.put("par4", "If you have any questions or need assistance, please do not hesitate to contact us.");
             map.put("par5", "Thank you,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "The DineUp Team");
         }
         return map;
     }
@@ -118,7 +118,7 @@ public class LanguageEmail {
             map.put("par3", "Ti preghiamo gentilmente di effettuare il pagamento del rinnovo entro i prossimi 3 giorni per evitare la sospensione dell'account. Questo ti darà il tempo necessario per risolvere la questione e continuare a beneficiare dei nostri servizi senza interruzioni.");
             map.put("par4", "Se hai domande o necessiti di assistenza, non esitare a contattarci.");
             map.put("par5", "Grazie, ");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("par0", "Pago fallido");
             map.put("par1", "Te contactamos para informarte que hemos tenido un problema con la renovación automática de tu cuenta.");
@@ -126,7 +126,7 @@ public class LanguageEmail {
             map.put("par3", "Te rogamos que realices el pago de la renovación en los próximos 3 días para evitar la suspensión de la cuenta. Esto te dará tiempo suficiente para resolver el problema y seguir disfrutando de nuestros servicios sin interrupciones.");
             map.put("par4", "Si tienes preguntas o necesitas ayuda, no dudes en contactarnos.");
             map.put("par5", "Gracias, ");
-            map.put("par6", "El equipo de Weitmenu");
+            map.put("par6", "El equipo de DineUp");
 
         } else {
             map.put("par0", "Payment Failed");
@@ -135,7 +135,7 @@ public class LanguageEmail {
             map.put("par3", "Kindly make the payment for the renewal within the next 3 days to avoid the suspension of your account. This will give you the necessary time to resolve the issue and continue to benefit from our services without interruption.");
             map.put("par4", "If you have any questions or need assistance, please do not hesitate to contact us.");
             map.put("par5", "Thank you, ");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "The DineUp Team");
         }
         return map;
     }
@@ -155,7 +155,7 @@ public class LanguageEmail {
             map.put("par3", "Se non hai fatto nessuna richiesta, ignora questa email. Altrimenti, clicca qui sotto per cambiare la password.");
             map.put("par4", "Cambia password");
             map.put("par5", "Grazie,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Recuperación de contraseña");
             map.put("par0", "¿Olvidaste tu contraseña?");
@@ -164,7 +164,7 @@ public class LanguageEmail {
             map.put("par3", "Si no has solicitado ningún cambio, ignora este correo electrónico. De lo contrario, haz clic a continuación para cambiar la contraseña.");
             map.put("par4", "Cambiar contraseña");
             map.put("par5", "Gracias,");
-            map.put("par6", "El equipo de Weitmenu");
+            map.put("par6", "El equipo de DineUp");
         } else {
             map.put("title", "Password Recovery");
             map.put("par0", "Forgot your password?");
@@ -173,7 +173,7 @@ public class LanguageEmail {
             map.put("par3", "If you did not make this request, please ignore this email. Otherwise, click the button below to reset your password.");
             map.put("par4", "Reset Password");
             map.put("par5", "Thank you,");
-            map.put("par6", "The Weitmenu Team");
+            map.put("par6", "The DineUp Team");
         }
         return map;
     }
@@ -187,7 +187,7 @@ public class LanguageEmail {
             map.put("par2", "Per riattivare il tuo account e ripristinare l'accesso ai nostri servizi, ti preghiamo di contattarci immediatamente.");
             map.put("par3", "Ci scusiamo per eventuali inconvenienti che questa sospensione potrebbe causarti e ci auguriamo di poter risolvere rapidamente la situazione.");
             map.put("par4", "Grazie,");
-            map.put("par5", "The Weitmenu Team");
+            map.put("par5", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Suspensión de cuenta");
             map.put("par0", "Hola ");
@@ -195,7 +195,7 @@ public class LanguageEmail {
             map.put("par2", "Para reactivar tu cuenta y restablecer el acceso a nuestros servicios, por favor contáctanos de inmediato.");
             map.put("par3", "Lamentamos cualquier inconveniente que esta suspensión pueda causarte y esperamos poder resolver la situación rápidamente.");
             map.put("par4", "Gracias,");
-            map.put("par5", "El equipo de Weitmenu");
+            map.put("par5", "El equipo de DineUp");
         } else {
             map.put("title", "Account Suspension");
             map.put("par0", "Hello ");
@@ -203,7 +203,7 @@ public class LanguageEmail {
             map.put("par2", "To reactivate your account and restore access to our services, please contact us immediately.");
             map.put("par3", "We apologize for any inconvenience this suspension may cause you and hope to resolve the situation quickly.");
             map.put("par4", "Thank you,");
-            map.put("par5", "The Weitmenu Team");
+            map.put("par5", "The DineUp Team");
         }
         return map;
     }
@@ -222,7 +222,7 @@ public class LanguageEmail {
                     : "Timbri necessari: <span>" + scopeStr + "</span>");
             map.put("instructions", "Mostra il codice QR al locale per accumulare punti ad ogni visita.");
             map.put("closing", "Grazie,");
-            map.put("team", "The Weitmenu Team");
+            map.put("team", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Tu Tarjeta de Fidelidad");
             map.put("greeting", "Aquí tienes tu tarjeta de fidelidad de " + localeName + ":");
@@ -232,7 +232,7 @@ public class LanguageEmail {
                     : "Sellos necesarios: <span>" + scopeStr + "</span>");
             map.put("instructions", "Muestra el código QR en el local para acumular puntos en cada visita.");
             map.put("closing", "Gracias,");
-            map.put("team", "El equipo de Weitmenu");
+            map.put("team", "El equipo de DineUp");
         } else {
             map.put("title", "Your Loyalty Card");
             map.put("greeting", "Here is your loyalty card for " + localeName + ":");
@@ -242,7 +242,7 @@ public class LanguageEmail {
                     : "Stamps needed: <span>" + scopeStr + "</span>");
             map.put("instructions", "Show the QR code at the venue to collect points on every visit.");
             map.put("closing", "Thank you,");
-            map.put("team", "The Weitmenu Team");
+            map.put("team", "The DineUp Team");
         }
         return map;
     }
@@ -256,7 +256,7 @@ public class LanguageEmail {
             map.put("par2", "Clicca sul pulsante qui sotto per verificare il tuo indirizzo e-mail e completare la registrazione!");
             map.put("par3", "Clicca qui per confermare");
             map.put("par4", "Grazie,");
-            map.put("par5", "The Weitmenu Team");
+            map.put("par5", "Il team DineUp");
         } else if (language.equals(ES)) {
             map.put("title", "Nueva invitación");
             map.put("par0", "¡Bienvenido/a ");
@@ -264,7 +264,7 @@ public class LanguageEmail {
             map.put("par2", "¡Haz clic en el botón de abajo para verificar tu dirección de correo electrónico y completar el registro!");
             map.put("par3", "Haz clic aquí para confirmar");
             map.put("par4", "Gracias,");
-            map.put("par5", "El equipo de Weitmenu");
+            map.put("par5", "El equipo de DineUp");
         } else if(language.equals(ES)) {
             map.put("title", "Nueva Invitación");
             map.put("par0", "Bienvenido/a ");
@@ -272,7 +272,7 @@ public class LanguageEmail {
             map.put("par2", "¡Haz clic en el botón de abajo para verificar tu dirección de correo electrónico y completar el registro!");
             map.put("par3", "Haz clic aquí para confirmar");
             map.put("par4", "Gracias,");
-            map.put("par5", "El equipo de Weitmenu");
+            map.put("par5", "El equipo de DineUp");
         }else{
             map.put("title", "New Invitation");
             map.put("par0", "Welcome ");
@@ -280,7 +280,7 @@ public class LanguageEmail {
             map.put("par2", "Click the button below to verify your email address and complete the registration!");
             map.put("par3", "Click here to confirm");
             map.put("par4", "Thank you,");
-            map.put("par5", "The Weitmenu Team");
+            map.put("par5", "The DineUp Team");
         }
         return map;
     }
