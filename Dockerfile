@@ -19,7 +19,13 @@ COPY common/pom.xml common/
 COPY main-app/pom.xml main-app/
 COPY webflux-module/pom.xml webflux-module/
 
-RUN mvn dependency:go-offline -B -q -pl main-app -am || true
+# A GitHub Packages si chiedono solo le librerie com.axiomgroup (.mvn/rrf/groupId-github.txt). Senza questo filtro Maven
+# cerca lì, e non trova, ognuna delle circa 1.800 dipendenze prima di passare a Maven Central: 10 minuti invece di 2.
+COPY .mvn/rrf .mvn/rrf/
+ENV MAVEN_ARGS="-Daether.remoteRepositoryFilter.groupId=true -Daether.remoteRepositoryFilter.groupId.basedir=/app/.mvn/rrf"
+# Dipendenze di tutti i moduli in un livello a parte: si riscaricano solo se cambia un pom. Fino a qui i due Dockerfile
+# (backend e webflux) devono restare identici: così Docker costruisce questo livello una volta sola per entrambi.
+RUN mvn dependency:go-offline -B -q
 
 # Copy sources
 COPY common/src common/src/
