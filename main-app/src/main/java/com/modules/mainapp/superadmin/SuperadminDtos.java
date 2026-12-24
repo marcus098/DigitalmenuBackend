@@ -108,4 +108,11 @@ public final class SuperadminDtos {
 
     public record ImpersonateRequest(String reason) {
     }
+
+    /** Nuovo locale demo (vedi DemoVenueService). ownerEmail: una casella della piattaforma, non quella del locale. */
+    public record DemoVenueCreate(String localname, String name, String ownerEmail, String sitePassword, Integer trialDays) {
+    }
+
+    public record DemoVenueCreated(long id, String localname, String trialEndAt) {
+    }
 }

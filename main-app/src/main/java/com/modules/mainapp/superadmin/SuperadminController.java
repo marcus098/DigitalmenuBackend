@@ -24,12 +24,14 @@ public class SuperadminController {
     private final SuperadminService service;
     private final AuthenticatedUserProvider authUserProvider;
     private final SiteAccessService siteAccessService;
+    private final DemoVenueService demoVenueService;
 
     public SuperadminController(SuperadminService service, AuthenticatedUserProvider authUserProvider,
-                                SiteAccessService siteAccessService) {
+                                SiteAccessService siteAccessService, DemoVenueService demoVenueService) {
         this.service = service;
         this.authUserProvider = authUserProvider;
         this.siteAccessService = siteAccessService;
+        this.demoVenueService = demoVenueService;
     }
 
     @GetMapping("/agencies")
@@ -40,6 +42,21 @@ public class SuperadminController {
     @GetMapping("/agencies/{id}")
     public ResponseEntity<?> detail(@PathVariable long id) {
         return wrap(() -> service.getAgency(id));
+    }
+
+    /** Locale demo per un potenziale cliente: nasce protetto da password e non invia email. */
+    @PostMapping("/demo-venues")
+    public ResponseEntity<?> createDemoVenue(@RequestBody(required = false) DemoVenueCreate body, HttpServletRequest request) {
+        return wrap(() -> demoVenueService.create(body, actor(request)));
+    }
+
+    /** Elimina un locale demo; gli altri locali rispondono 409. */
+    @DeleteMapping("/demo-venues/{id}")
+    public ResponseEntity<?> deleteDemoVenue(@PathVariable long id, HttpServletRequest request) {
+        return wrap(() -> {
+            demoVenueService.delete(id, actor(request));
+            return true;
+        });
     }
 
     @PutMapping("/agencies/{id}/subscription")
