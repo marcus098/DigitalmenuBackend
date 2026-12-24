@@ -24,6 +24,11 @@ public class SignupWaiter {
 
     }
 
+    /** Password: stessa regola del titolare (vedi SignupAgency.validate), almeno 7 caratteri. */
+    public boolean validate() {
+        return password != null && password.length() > 6;
+    }
+
     public String getCode() {
         return code;
     }

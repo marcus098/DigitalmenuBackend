@@ -130,6 +130,22 @@ class RiderRoleTest {
         assertEquals("pizzeria2", saved.getValue().getUsername());
     }
 
+    /** Stessa regola del titolare (SignupAgency): almeno 7 caratteri, controllata dal server. */
+    @Test
+    void signupRequiresAMinimumPassword() {
+        for (String bad : new String[]{null, "", "1", "123456"}) {
+            SignupWaiter s = signup("ROLE_DELIVERY");
+            s.setPassword(bad);
+            assertFalse(service.signupWaiter(s).getData(), String.valueOf(bad));
+        }
+        verify(userRepository, never()).save(any());
+
+        SignupWaiter ok = signup(null);
+        ok.setPassword("1234567");
+        assertTrue(service.signupWaiter(ok).getData());
+        verify(userRepository).save(any());
+    }
+
     @Test
     void signupWithWrongCodeRejected() {
         SignupWaiter s = signup("ROLE_DELIVERY");

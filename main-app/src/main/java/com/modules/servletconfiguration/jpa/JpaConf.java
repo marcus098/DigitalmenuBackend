@@ -1,5 +1,6 @@
 package com.modules.servletconfiguration.jpa;
 
+import com.zaxxer.hikari.HikariDataSource;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.jpa.HibernatePersistenceProvider;
 import org.springframework.beans.factory.annotation.Value;
@@ -7,7 +8,6 @@ import org.springframework.boot.persistence.autoconfigure.EntityScan;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.orm.jpa.JpaTransactionManager;
 import org.springframework.orm.jpa.JpaVendorAdapter;
 import org.springframework.orm.jpa.LocalContainerEntityManagerFactoryBean;
@@ -51,6 +51,17 @@ public class JpaConf {
     @Value("${spring.datasource.driver-class-name}")
     private String driverClassName;
 
+    /**
+     * Connessioni a PostgreSQL aperte al massimo. Ogni richiesta web ne tiene una fino alla risposta: finite quelle,
+     * le altre richieste aspettano (al massimo 30 secondi). La somma di tutti i programmi che usano il database deve
+     * restare sotto il suo max_connections (100 di base).
+     */
+    @Value("${app.datasource.max-pool-size:20}")
+    private int maxPoolSize;
+
+    /** Scrive ogni interrogazione nel log: solo per cercare un problema, mai in produzione. */
+    @Value("${app.jpa.show-sql:false}")
+    private boolean showSql;
 
     @Bean
     public LocalContainerEntityManagerFactoryBean entityManagerFactory(DataSource dataSource) {
@@ -90,17 +101,20 @@ public class JpaConf {
     public JpaVendorAdapter hibernateJpaVendorAdapter() {
         HibernateJpaVendorAdapter adapter = new HibernateJpaVendorAdapter();
         adapter.setGenerateDdl(true);
-        adapter.setShowSql(true);
+        adapter.setShowSql(showSql);
         return adapter;
     }
 
     @Bean
     public DataSource dataSource() {
-        DriverManagerDataSource dataSource = new DriverManagerDataSource();
-        dataSource.setUrl(url);
+        HikariDataSource dataSource = new HikariDataSource();
+        dataSource.setPoolName("dineup-main");
+        dataSource.setJdbcUrl(url.trim());
         dataSource.setUsername(username);
         dataSource.setPassword(password);
-        dataSource.setDriverClassName(driverClassName);
+        dataSource.setDriverClassName(driverClassName.trim());
+        dataSource.setMaximumPoolSize(maxPoolSize);
+        dataSource.setMinimumIdle(Math.min(5, maxPoolSize));
         return dataSource;
     }
 

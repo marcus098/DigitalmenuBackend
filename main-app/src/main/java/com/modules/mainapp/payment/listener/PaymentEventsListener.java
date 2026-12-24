@@ -23,6 +23,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * Collega pagamenti e comande:
@@ -30,7 +31,8 @@ import java.time.LocalDateTime;
  *   <li>{@link PaymentCompletedEvent} → marca la comanda come pagata (update atomico e condizionale su Mongo,
  *       quindi idempotente); se era in AWAIT_PAYMENT la porta allo stato iniziale e fa partire la pipeline "creata"
  *       (stampa + dashboard) tramite {@link OrderComandService#onPaymentCompleted};</li>
- *   <li>{@link PaymentAuthorizedEvent} → ordine "su richiesta" autorizzato: AWAIT_PAYMENT → AWAIT_APPROVAL;</li>
+ *   <li>{@link PaymentAuthorizedEvent} → ordine "su richiesta" autorizzato: AWAIT_PAYMENT → AWAIT_APPROVAL;
+ *       comanda già partita ("Paga online" facoltativo): risulta pagata, o l'autorizzazione di troppo si annulla;</li>
  *   <li>{@link PaymentRefundedEvent} → rimborso totale: paid = false, refunded = true;</li>
  *   <li>{@link ComandStatusChangedEvent} verso DELETED → annulla gli intent Stripe ancora aperti/autorizzati
  *       (un'autorizzazione annullata non costa commissioni);</li>
@@ -44,6 +46,10 @@ import java.time.LocalDateTime;
 public class PaymentEventsListener {
 
     static final String COMAND_COLLECTION = "comand";
+
+    /** Comanda già partita e ancora pagabile ("Paga online" facoltativo). */
+    static final List<String> ACTIVE_STATUSES = List.of(ComandStatus.AWAIT.name(), ComandStatus.PENDING.name(),
+            ComandStatus.PROGRESS.name(), ComandStatus.COMPLETED.name());
 
     private final MongoTemplate mongoTemplate;
     private final MongoComandRepository mongoComandRepository;
@@ -118,17 +124,44 @@ public class PaymentEventsListener {
         if (event.comandId() == null || event.comandId().isBlank()) return;
         boolean moved = orderComandService.onPaymentAuthorized(event.comandId(), event.paymentIntentId());
         if (moved) return;
-        // Autorizzazione arrivata per una comanda non più in attesa di pagamento (es. scaduta e annullata):
-        // annulla l'autorizzazione così il cliente non resta con l'importo bloccato.
+        if (markPaidByAuthorization(event)) return;
+        // Autorizzazione arrivata per una comanda che non va più pagata: annullata (es. scaduta), chiusa in cassa o
+        // pagata con un altro pagamento. Si annulla così il cliente non resta con l'importo bloccato né paga due volte.
+        try {
+            paymentService.cancelUnneededAuthorization(event.comandId(), event.paymentIntentId());
+        } catch (Exception e) {
+            ErrorLog.logger.error("Errore annullamento autorizzazione tardiva comanda {}", event.comandId(), e);
+        }
+    }
+
+    /**
+     * "Paga online" facoltativo: la comanda era già partita, quindi non cambia stato ma l'importo è garantito e risulta
+     * pagata (paymentAuthorized = "non ancora incassato"). Update condizionale: solo se ancora attiva, non pagata e non
+     * chiusa in cassa, così un webhook ripetuto o due pagamenti contemporanei non vincono entrambi.
+     *
+     * @return true se la comanda è stata segnata pagata ora
+     */
+    private boolean markPaidByAuthorization(PaymentAuthorizedEvent event) {
+        Query query = new Query(Criteria.where("_id").is(event.comandId()).and("status").in(ACTIVE_STATUSES)
+                .and("paid").ne(true).and("paymentAuthorized").ne(true).and("checkout").exists(false));
+        Update update = new Update()
+                .set("paid", true)
+                .set("paidAt", LocalDateTime.now())
+                .set("paymentAuthorized", true)
+                .set("paymentIntentId", event.paymentIntentId());
+        if (mongoTemplate.updateFirst(query, update, COMAND_COLLECTION).getModifiedCount() == 0) return false;
+        ErrorLog.logger.info("Comanda {}: pagata online con importo autorizzato ({} cent)", event.comandId(), event.amountCents());
         mongoComandRepository.findById(event.comandId()).ifPresent(c -> {
-            if (c.getStatus() == ComandStatus.DELETED) {
-                try {
-                    paymentService.cancelOpenIntentsForComand(c.getId());
-                } catch (Exception e) {
-                    ErrorLog.logger.error("Errore annullamento autorizzazione tardiva comanda {}", c.getId(), e);
-                }
+            sendPaidEvent(c, true);
+            // Già in lavorazione o completata: la presa in carico c'è già stata, si incassa subito (se fallisce, il job)
+            if (c.getStatus() != ComandStatus.PROGRESS && c.getStatus() != ComandStatus.COMPLETED) return;
+            try {
+                paymentService.captureOnAcceptance(c.getId());
+            } catch (Exception e) {
+                ErrorLog.logger.error("Errore incasso autorizzazione per comanda già presa in carico {}", c.getId(), e);
             }
         });
+        return true;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -144,13 +177,14 @@ public class PaymentEventsListener {
     /**
      * Autorizzazione (non incassata) annullata o scaduta per una comanda già partita come "pagata" (carta garantita):
      * la comanda non risulta più pagata online, va incassata in altro modo (o era stata annullata).
-     * Le comande "su richiesta" rifiutate (paid = false) non vengono toccate.
+     * Le comande "su richiesta" rifiutate (paid = false) non vengono toccate, né quelle pagate con un altro pagamento
+     * (paymentIntentId diverso: è stata annullata solo un'autorizzazione di troppo).
      */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onAuthorizationVoided(PaymentAuthorizationVoidedEvent event) {
         if (event.comandId() == null || event.comandId().isBlank()) return;
         Query query = new Query(Criteria.where("_id").is(event.comandId()).and("paymentAuthorized").is(true)
-                .and("paid").is(true));
+                .and("paid").is(true).and("paymentIntentId").is(event.paymentRef()));
         Update update = new Update().set("paid", false).set("paymentAuthorized", false).set("authorizationCanceled", true);
         if (mongoTemplate.updateFirst(query, update, COMAND_COLLECTION).getModifiedCount() == 0) return;
         mongoComandRepository.findById(event.comandId()).ifPresent(c -> {

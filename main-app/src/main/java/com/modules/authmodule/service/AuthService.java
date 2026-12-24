@@ -433,6 +433,8 @@ public class AuthService {
 
     @Transactional
     public DataResponse<Boolean> signupWaiter(SignupWaiter signupWaiter) {
+        if (!signupWaiter.validate())
+            return new DataResponse<>("Dati non validi", false);
         AgencyJpa agencyJpa = agencyRepository.findByIdAndDeleted(signupWaiter.getIdAgency(), false).orElseThrow();
         if (isAgencyBlocked(agencyJpa) || !agencyJpa.getWaitersUrl().equals(signupWaiter.getCode())) {
             return new DataResponse<>(false);

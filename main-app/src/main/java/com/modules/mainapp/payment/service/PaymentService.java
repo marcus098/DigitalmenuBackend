@@ -35,6 +35,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -71,6 +72,8 @@ public class PaymentService implements ComandPaymentOperations {
     static final List<String> CANCELABLE_STATUSES = List.of(STATUS_PENDING, STATUS_FAILED, STATUS_AUTHORIZED);
 
     public static final String PAYMENTS_NOT_ACTIVE = "Pagamenti online non attivi per questo locale";
+    public static final String CLOSED_AT_TILL = "Conto già chiuso in cassa";
+    public static final String ALREADY_AUTHORIZED = "Pagamento già autorizzato per questo ordine: non serve pagare di nuovo";
 
     private static final ObjectMapper JSON = LegacyJson.newMapper();
 
@@ -161,6 +164,13 @@ public class PaymentService implements ComandPaymentOperations {
         if (Boolean.TRUE.equals(comand.getPaid()) || paymentRepository.existsByComandIdAndStatus(comandId, STATUS_COMPLETED)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Comanda già pagata");
         }
+        if (comand.getCheckout() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, CLOSED_AT_TILL);
+        }
+        // Importo già bloccato sulla carta (la comanda potrebbe non risultare ancora pagata): mai un secondo pagamento
+        if (paymentRepository.existsByComandIdAndStatus(comandId, STATUS_AUTHORIZED)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, ALREADY_AUTHORIZED);
+        }
 
         PaymentProvider active = accountService.enabledProvider(idAgency);
         if (active == PaymentProvider.NONE) {
@@ -192,9 +202,9 @@ public class PaymentService implements ComandPaymentOperations {
         if (reusable.isPresent()) {
             PaymentJpa p = reusable.get();
             if (!STATUS_PENDING.equals(p.getStatus())) {
-                // Un intent fallito (es. carta rifiutata) resta pagabile con un altro metodo
-                p.setStatus(STATUS_PENDING);
-                paymentRepository.save(p);
+                // Un intent fallito (es. carta rifiutata) resta pagabile con un altro metodo. Update condizionale: se
+                // nel frattempo è stato autorizzato, lo stato scritto dal webhook non va riportato indietro
+                paymentRepository.updateStatusIfIn(p.getId(), List.of(STATUS_FAILED), STATUS_PENDING, LocalDateTime.now());
             }
             return provider.response(p, req);
         }
@@ -228,9 +238,18 @@ public class PaymentService implements ComandPaymentOperations {
      */
     @Override
     public boolean cancelOpenIntents(String comandId) {
+        return cancelAll(comandId, CANCELABLE_STATUSES);
+    }
+
+    @Override
+    public boolean cancelUnfinishedIntents(String comandId) {
+        return cancelAll(comandId, OPEN_STATUSES);
+    }
+
+    private boolean cancelAll(String comandId, List<String> statuses) {
         if (comandId == null) return true;
         boolean all = true;
-        for (PaymentJpa p : paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(comandId, CANCELABLE_STATUSES)) {
+        for (PaymentJpa p : paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(comandId, statuses)) {
             try {
                 if (!providerOf(p).cancel(p)) all = false;
             } catch (RuntimeException e) {
@@ -250,13 +269,66 @@ public class PaymentService implements ComandPaymentOperations {
     @Override
     public boolean captureAuthorized(String comandId) {
         if (comandId == null) return false;
-        List<PaymentJpa> authorized = paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(
-                comandId, List.of(STATUS_AUTHORIZED));
+        List<PaymentJpa> authorized = authorizedToCapture(comandId);
         if (authorized.isEmpty()) {
             return paymentRepository.existsByComandIdAndStatus(comandId, STATUS_COMPLETED);
         }
         PaymentJpa p = authorized.get(0);
         return providerOf(p).capture(p);
+    }
+
+    /**
+     * Autorizzazioni aperte da incassare: solo quella registrata sulla comanda. Una appena arrivata e non ancora
+     * registrata si incassa dopo la registrazione (PaymentEventsListener) o col job; una di troppo va annullata.
+     */
+    private List<PaymentJpa> authorizedToCapture(String comandId) {
+        List<PaymentJpa> authorized = paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(
+                comandId, List.of(STATUS_AUTHORIZED));
+        if (authorized.isEmpty()) return authorized;
+        Optional<Comand> c = mongoComandRepository.findById(comandId);
+        return c.isEmpty() ? authorized
+                : authorized.stream().filter(p -> Boolean.TRUE.equals(p.getCapturedUpfront()) || isRegistered(p, c.get())).toList();
+    }
+
+    /** È il pagamento con cui la comanda risulta pagata (o garantita). */
+    private static boolean isRegistered(PaymentJpa p, Comand c) {
+        return (Boolean.TRUE.equals(c.getPaid()) || Boolean.TRUE.equals(c.getPaymentAuthorized()))
+                && p.externalRef() != null && p.externalRef().equals(c.getPaymentIntentId());
+    }
+
+    /**
+     * Autorizzazione di troppo: la comanda è già pagata (o garantita) con un altro pagamento, oppure il conto è stato
+     * chiuso in cassa. Va annullata, mai incassata. Un importo già addebitato (SumUp) non è un'autorizzazione.
+     */
+    static boolean isSurplus(PaymentJpa p, Comand c) {
+        if (Boolean.TRUE.equals(p.getCapturedUpfront()) || isRegistered(p, c)) return false;
+        return Boolean.TRUE.equals(c.getPaid()) || Boolean.TRUE.equals(c.getPaymentAuthorized()) || c.getCheckout() != null;
+    }
+
+    /**
+     * Autorizzazione appena arrivata per una comanda che non va più pagata. Comanda eliminata: si annulla tutto; già
+     * pagata in altro modo: si annulla SOLO quella, il pagamento valido non viene toccato. Se il provider rifiuta ci
+     * riprova il job. NOT_SUPPORTED: è chiamato dopo il commit del webhook, la cui transazione ormai conclusa
+     * rifiuterebbe il cambio di stato del pagamento.
+     */
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public void cancelUnneededAuthorization(String comandId, String paymentRef) {
+        if (comandId == null || paymentRef == null) return;
+        Optional<Comand> c = mongoComandRepository.findById(comandId);
+        if (c.isEmpty()) return;
+        if (c.get().getStatus() == ComandStatus.DELETED) {
+            cancelOpenIntentsForComand(comandId);
+            return;
+        }
+        for (PaymentJpa p : paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(comandId, List.of(STATUS_AUTHORIZED))) {
+            if (!paymentRef.equals(p.externalRef()) || !isSurplus(p, c.get())) continue;
+            if (providerOf(p).cancel(p)) {
+                ErrorLog.logger.info("Comanda {} già pagata in altro modo: autorizzazione {} annullata", comandId, p.getId());
+            } else {
+                ErrorLog.logger.error("Comanda {} già pagata in altro modo ma autorizzazione {} non annullata: ritenterà il job",
+                        comandId, p.getId());
+            }
+        }
     }
 
     /**
@@ -296,9 +368,7 @@ public class PaymentService implements ComandPaymentOperations {
      */
     public boolean captureOnAcceptance(String comandId) {
         if (comandId == null) return true;
-        List<PaymentJpa> authorized = paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(
-                comandId, List.of(STATUS_AUTHORIZED));
-        if (authorized.isEmpty()) return true;
+        if (authorizedToCapture(comandId).isEmpty()) return true;
         boolean ok = captureAuthorized(comandId);
         if (ok) ErrorLog.logger.info("Comanda {} presa in carico: autorizzazione incassata", comandId);
         else ErrorLog.logger.error("Comanda {} presa in carico ma incasso dell'autorizzazione non riuscito: ritenterà il job", comandId);
@@ -310,7 +380,8 @@ public class PaymentService implements ComandPaymentOperations {
 
     /**
      * Job di sicurezza: autorizzazioni ferme da più di {@link #AUTO_CAPTURE_AFTER} (il locale non ha aggiornato lo
-     * stato della comanda). Comanda attiva → incasso; eliminata o assente → annullamento (nessuna commissione);
+     * stato della comanda). Comanda attiva → incasso; eliminata o assente, o già pagata in altro modo → annullamento
+     * (nessuna commissione);
      * ancora in attesa di pagamento/approvazione → gestita dai job delle comande.
      *
      * @return numero di autorizzazioni incassate o annullate
@@ -323,7 +394,7 @@ public class PaymentService implements ComandPaymentOperations {
                 Optional<Comand> c = p.getComandId() != null ? mongoComandRepository.findById(p.getComandId()) : Optional.empty();
                 if (c.isPresent() && ComandFlowRules.isWaitingStatus(c.get().getStatus())) continue;
                 boolean done;
-                if (c.isEmpty() || c.get().getStatus() == ComandStatus.DELETED) {
+                if (c.isEmpty() || c.get().getStatus() == ComandStatus.DELETED || isSurplus(p, c.get())) {
                     done = providerOf(p).cancel(p);
                 } else {
                     done = providerOf(p).capture(p);

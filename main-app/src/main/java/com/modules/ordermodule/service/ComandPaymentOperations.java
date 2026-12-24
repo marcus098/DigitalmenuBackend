@@ -16,6 +16,13 @@ public interface ComandPaymentOperations {
      */
     boolean cancelOpenIntents(String comandId);
 
+    /**
+     * Annulla i pagamenti iniziati e non conclusi, senza toccare le autorizzazioni. Se il cliente ha appena pagato e
+     * la notifica non è ancora arrivata, il pagamento viene registrato sulla comanda.
+     * @return false se uno non è annullabile (appena pagato, o il provider non risponde)
+     */
+    boolean cancelUnfinishedIntents(String comandId);
+
     /** Esito del controllo dei pagamenti online prima di modificare le righe della comanda. */
     enum ItemsEditGuard {
         /** Nessun pagamento online valido: si può modificare (gli intent aperti sul vecchio totale sono stati annullati). */

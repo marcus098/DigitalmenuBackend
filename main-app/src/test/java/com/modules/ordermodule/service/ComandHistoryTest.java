@@ -20,6 +20,7 @@ import com.mongodb.client.result.UpdateResult;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
@@ -30,6 +31,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -135,7 +137,8 @@ class ComandHistoryTest {
         MongoTemplate mongo = mock(MongoTemplate.class);
         when(mongo.updateFirst(any(Query.class), any(UpdateDefinition.class), anyString()))
                 .thenReturn(UpdateResult.acknowledged(1, 1L, null));
-        CheckoutService checkout = new CheckoutService(reads, service, mock(CardService.class), mongo, auth);
+        CheckoutService checkout = new CheckoutService(reads, service, mock(CardService.class), mongo, auth,
+                new StaticListableBeanFactory(Map.of("payments", mock(ComandPaymentOperations.class))).getBeanProvider(ComandPaymentOperations.class));
 
         checkout.checkout("cmd1", new CheckoutRequest(1000, 1000, "PCT", 0.0, 0, null, 0, false, false));
 

@@ -50,6 +50,12 @@ public class AllService {
     @Autowired
     private DatabaseClient databaseClient;
 
+    /** Ordine scelto dal ristoratore; a parità di posizione il più vecchio (un ordine stabile tra una lettura e l'altra). */
+    private static final Comparator<CategoryR2dbc> CATEGORY_ORDER =
+            Comparator.comparingInt(CategoryR2dbc::getPositionProgressive).thenComparing(CategoryR2dbc::getId);
+    private static final Comparator<ProductDto> PRODUCT_ORDER =
+            Comparator.comparingInt(ProductDto::getPosition_progressive).thenComparing(ProductDto::getId);
+
     public Mono<ListToExport> getAll(Mono<Users> user, Long idAgency, String localname, boolean auth) {
         return getAll(user, idAgency, localname, auth, null);
     }
@@ -71,7 +77,7 @@ public class AllService {
                         System.out.println(agency.getId());
                         Flux<ProductDto> productsFlux = translateVariants(agency.getId(), lang, getProducts(agency.getId(), auth)).cache();
                         Flux<CategoryDto> categoriesFlux = getCategories(agency.getId(), auth, productsFlux);
-                        Flux<IngredientDto> ingredientsFlux = getIngredients(agency.getId(), auth);
+                        Flux<IngredientDto> ingredientsFlux = getIngredients(agency.getId());
                         Flux<TableDto> tablesFlux = auth ? getTables(agency.getId()) : Flux.empty();
                         Flux<ImageDto> imagesFlux = auth ? getImages(agency.getId()) : Flux.empty();
                         Mono<StyleDto> styleMono = getStyle(agency.getId());
@@ -113,9 +119,10 @@ public class AllService {
                 )
                 .collectMap(Map.Entry::getKey, Map.Entry::getValue);
 
-        Flux<CategoryR2dbc> categories = auth
+        Flux<CategoryR2dbc> categories = (auth
                 ? webfluxCategoryRepository.findByIdAgencyAndDeleted(idAgency, false)
-                : webfluxCategoryRepository.findByIdAgencyAndDeletedAndAvailable(idAgency, false, true);
+                : webfluxCategoryRepository.findByIdAgencyAndDeletedAndAvailable(idAgency, false, true))
+                .sort(CATEGORY_ORDER);
 
         return productsByCategoryMono
                 .defaultIfEmpty(new HashMap<>()) // Assicura che ci sia almeno una mappa vuota
@@ -136,15 +143,19 @@ public class AllService {
     }
 
     private Flux<ProductDto> getProducts(long idAgency, boolean auth) {
-        return auth ?
-                webfluxProductRepository.findAllByIdAgencyAndDeleted(idAgency, false).map(p -> productMapper.toDto(p)) :
-                webfluxProductRepository.findAllByIdAgencyAndDeletedAndAvailable(idAgency, false, true).map(p -> productMapper.toDto(p));
+        return (auth ?
+                webfluxProductRepository.findAllByIdAgencyAndDeleted(idAgency, false) :
+                webfluxProductRepository.findAllByIdAgencyAndDeletedAndAvailable(idAgency, false, true))
+                .map(p -> productMapper.toDto(p))
+                .sort(PRODUCT_ORDER);
     }
 
-    private Flux<IngredientDto> getIngredients(long idAgency, boolean auth) {
-        return auth ?
-                webfluxIngredientRepository.findByIdAgencyAndDeleted(idAgency, false).map(i -> ingredientMapper.toDto(i)) :
-                webfluxIngredientRepository.findByIdAgencyAndDeletedAndAvailable(idAgency, false, true).map(i -> ingredientMapper.toDto(i));
+    /**
+     * Anche al cliente arrivano gli ingredienti finiti, con available = false: il piatto resta ordinabile e i loro
+     * allergeni, le tracce e il surgelato vanno comunque dichiarati. Il sito non li propone tra le scelte.
+     */
+    private Flux<IngredientDto> getIngredients(long idAgency) {
+        return webfluxIngredientRepository.findByIdAgencyAndDeleted(idAgency, false).map(i -> ingredientMapper.toDto(i));
     }
 
     private Flux<TableDto> getTables(long idAgency) {

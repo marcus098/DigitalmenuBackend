@@ -36,6 +36,11 @@ public class LoyaltySettingsJpa {
     private Integer expiryMonth;
     private Integer expiryDay;
     private Integer inactivityMonths;
+    /**
+     * INACTIVITY: da quando vale la regola attuale. L'inattività precedente non conta (vedi CardService.inactiveSince).
+     * null = regola attivata prima dell'introduzione del campo: si conta dall'ultimo movimento, come allora.
+     */
+    private OffsetDateTime inactivitySince;
 
     /** Tessere a visite: spesa minima perché il conto valga come visita (null = qualsiasi importo). */
     private Double minSpendForVisit;
@@ -70,6 +75,8 @@ public class LoyaltySettingsJpa {
     public void setExpiryDay(Integer expiryDay) { this.expiryDay = expiryDay; }
     public Integer getInactivityMonths() { return inactivityMonths; }
     public void setInactivityMonths(Integer inactivityMonths) { this.inactivityMonths = inactivityMonths; }
+    public OffsetDateTime getInactivitySince() { return inactivitySince; }
+    public void setInactivitySince(OffsetDateTime inactivitySince) { this.inactivitySince = inactivitySince; }
     public Double getMinSpendForVisit() { return minSpendForVisit; }
     public void setMinSpendForVisit(Double minSpendForVisit) { this.minSpendForVisit = minSpendForVisit; }
     public Boolean getOneVisitPerDay() { return oneVisitPerDay; }

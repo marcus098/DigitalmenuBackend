@@ -10,6 +10,7 @@ import com.modules.ordermodule.model.ComandJpa;
 import com.modules.ordermodule.repository.MongoComandReadRepository;
 import com.modules.ordermodule.request.CheckoutRequest;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -31,20 +32,25 @@ import java.util.*;
 public class CheckoutService {
 
     private static final ZoneId BUSINESS_ZONE = ZoneId.of("Europe/Rome");
+    /** Il testo iniziale è riconosciuto dalla Cassa del sito (DataContext.checkoutComand). */
+    static final String JUST_PAID_ONLINE = "Ordine appena pagato online: non incassarlo di nuovo";
 
     private final MongoComandReadRepository comandRepository;
     private final OrderComandService orderComandService;
     private final CardService cardService;
     private final MongoTemplate mongoTemplate;
     private final AuthenticatedUserProvider auth;
+    private final ObjectProvider<ComandPaymentOperations> paymentOperations;
 
     public CheckoutService(MongoComandReadRepository comandRepository, OrderComandService orderComandService,
-                           CardService cardService, MongoTemplate mongoTemplate, AuthenticatedUserProvider auth) {
+                           CardService cardService, MongoTemplate mongoTemplate, AuthenticatedUserProvider auth,
+                           ObjectProvider<ComandPaymentOperations> paymentOperations) {
         this.comandRepository = comandRepository;
         this.orderComandService = orderComandService;
         this.cardService = cardService;
         this.mongoTemplate = mongoTemplate;
         this.auth = auth;
+        this.paymentOperations = paymentOperations;
     }
 
     public record CheckoutResult(ComandCheckout checkout, CardDto card) {}
@@ -83,12 +89,23 @@ public class CheckoutService {
         co.setClosedAt(LocalDateTime.now());
         co.setClosedBy(idUser);
 
-        // Scrittura condizionale: due chiusure concorrenti non possono registrare (e accreditare) due volte
-        Query q = new Query(Criteria.where("_id").is(comandId).and("idAgency").is(idAgency).and("checkout").exists(false));
+        // Il cliente potrebbe avere ancora aperta la pagina di pagamento: non deve più poter pagare. Se ha appena pagato
+        // la comanda risulta pagata e la scrittura qui sotto non passa. Se il provider non risponde la cassa va avanti.
+        if (!co.isPaidOnline() && !paymentOperations.getObject().cancelUnfinishedIntents(comandId)) {
+            ErrorLog.logger.warn("Comanda {} in chiusura: un pagamento online iniziato non è stato annullato", comandId);
+        }
+
+        // Scrittura condizionale: due chiusure concorrenti non possono registrare (e accreditare) due volte, e un conto
+        // pagato online mentre lo si chiudeva non viene registrato anche come incasso di cassa
+        Criteria open = Criteria.where("_id").is(comandId).and("idAgency").is(idAgency).and("checkout").exists(false);
+        if (!co.isPaidOnline()) open = open.and("paid").ne(true);
+        Query q = new Query(open);
         Update set = ComandHistory.push(new Update().set("checkout", co),
                 ComandHistoryEntry.checkout(ComandHistory.currentActor(auth)));
         if (mongoTemplate.updateFirst(q, set, ComandStatusUpdater.COLLECTION).getModifiedCount() == 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Conto già chiuso");
+            boolean justPaid = !co.isPaidOnline() && comandRepository.findById(comandId)
+                    .map(c -> c.getCheckout() == null && Boolean.TRUE.equals(c.getPaid())).orElse(false);
+            throw new ResponseStatusException(HttpStatus.CONFLICT, justPaid ? JUST_PAID_ONLINE : "Conto già chiuso");
         }
 
         CardDto card = null;

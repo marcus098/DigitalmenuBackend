@@ -88,7 +88,8 @@ public class CardService {
         String newPolicy = dto.expiryPolicy() == null ? "NONE" : dto.expiryPolicy();
         boolean yearlyDateChanged = "YEARLY".equals(newPolicy)
                 && (!Objects.equals(dto.expiryMonth(), s.getExpiryMonth()) || !Objects.equals(dto.expiryDay(), s.getExpiryDay()));
-        if (!newPolicy.equals(policy(s)) || yearlyDateChanged) startExpiryPeriod(idAgency, newPolicy);
+        boolean inactivityChanged = "INACTIVITY".equals(newPolicy) && !Objects.equals(dto.inactivityMonths(), s.getInactivityMonths());
+        if (!newPolicy.equals(policy(s)) || yearlyDateChanged || inactivityChanged) startExpiryPeriod(idAgency, newPolicy, s);
         s.setEurosPerPoint(dto.eurosPerPoint());
         s.setPointValue(dto.pointValue());
         s.setStampsForPrize(dto.stampsForPrize());
@@ -108,16 +109,15 @@ public class CardService {
 
     /**
      * Attivando una scadenza i saldi esistenti non devono sparire subito: il conteggio parte da adesso
-     * (azzeramento annuale alla prossima data, inattività contata da oggi per le tessere mai usate).
+     * (azzeramento annuale alla prossima data, inattività contata da oggi per tutte le tessere). Per l'inattività la
+     * data sta nelle regole del locale: ultima visita e ultimo movimento delle tessere restano quelli veri.
      */
-    private void startExpiryPeriod(long idAgency, String newPolicy) {
-        if ("NONE".equals(newPolicy)) return;
+    private void startExpiryPeriod(long idAgency, String newPolicy, LoyaltySettingsJpa s) {
         OffsetDateTime now = OffsetDateTime.now();
+        s.setInactivitySince("INACTIVITY".equals(newPolicy) ? now : null);
+        if (!"YEARLY".equals(newPolicy)) return;
         List<CardJpa> cards = cardRepository.findAllByIdAgencyAndDeleted(idAgency, false);
-        for (CardJpa c : cards) {
-            if ("YEARLY".equals(newPolicy)) c.setBalanceSince(now);
-            else if (c.getLastActivityAt() == null) c.setLastActivityAt(now);
-        }
+        for (CardJpa c : cards) c.setBalanceSince(now);
         cardRepository.saveAll(cards);
     }
 
@@ -176,8 +176,11 @@ public class CardService {
         return card.getBalanceSince() != null ? card.getBalanceSince() : card.getCreatedAt();
     }
 
-    private static OffsetDateTime lastActivity(CardJpa card) {
-        return card.getLastActivityAt() != null ? card.getLastActivityAt() : card.getCreatedAt();
+    /** Inizio dell'inattività: ultimo movimento, ma mai prima dell'attivazione della regola. */
+    private static OffsetDateTime inactiveSince(CardJpa card, LoyaltySettingsJpa s) {
+        OffsetDateTime last = card.getLastActivityAt() != null ? card.getLastActivityAt() : card.getCreatedAt();
+        OffsetDateTime rule = s.getInactivitySince();
+        return rule != null && rule.isAfter(last) ? rule : last;
     }
 
     /** Quando verrà azzerato il saldo attuale, o null se non scade. */
@@ -189,7 +192,7 @@ public class CardService {
                 return yearlyBoundary(nextYear, s.getExpiryMonth(), s.getExpiryDay()).toOffsetDateTime();
             }
             case "INACTIVITY":
-                return lastActivity(card).plusMonths(s.getInactivityMonths());
+                return inactiveSince(card, s).plusMonths(s.getInactivityMonths());
             default:
                 return null;
         }
@@ -210,7 +213,7 @@ public class CardService {
             }
             case "INACTIVITY": {
                 if (card.getActualValue() <= 0) return false;
-                if (!lastActivity(card).plusMonths(s.getInactivityMonths()).isBefore(now)) return false;
+                if (!inactiveSince(card, s).plusMonths(s.getInactivityMonths()).isBefore(now)) return false;
                 expire(card, now, "Scadenza per " + s.getInactivityMonths() + " mesi senza movimenti");
                 return true;
             }
