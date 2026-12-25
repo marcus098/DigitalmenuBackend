@@ -9,21 +9,21 @@ import com.modules.authmodule.request.UpdateData;
 import com.modules.common.dto.WaiterDto;
 import com.modules.common.email.EmailRequest;
 import com.modules.common.email.EmailService;
-import com.modules.common.email.LanguageEmail;
 import com.modules.common.logs.errorlog.ErrorLog;
 import com.modules.common.responses.AuthResponse;
 import com.modules.common.responses.DataResponse;
 import com.modules.common.utilities.Utilities;
 import com.modules.servletconfiguration.security.AuthenticatedUserProvider;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -40,13 +40,13 @@ public class UserService implements UserDetailsService {
     @Autowired
     private EmailService emailService;
     @Autowired
+    private ConfirmationEmailService confirmationEmails;
+    @Autowired
     private AgencyRepository agencyRepository;
     @Autowired
     private AuthenticatedUserProvider authUserProvider;
     @Autowired
     private Utilities utilities;
-    @Value("${client.url}")
-    private String CLIENT_BASE_URL;
 
     private final PasswordEncoder passwordEncoder;
 
@@ -356,6 +356,7 @@ public class UserService implements UserDetailsService {
         return true;
     }
 
+    /** @throws ResponseStatusException 503 se l'email non parte: chi l'ha chiesta deve saperlo e riprovare */
     public boolean resendEmailVerification(long id, String code){
         // cerco l'utente per id, generalOtp, deleted e emailConfirmed false
         User user = userRepository.findByIdAndGeneralOtpAndEmailConfirmedAndDeleted(id, code, false, false).orElseThrow();
@@ -364,20 +365,9 @@ public class UserService implements UserDetailsService {
         user.setOtpConfirmEmail(otp);
         userRepository.save(user);
 
-        try{
-            Map<String, String> map = LanguageEmail.getCodeRegistration("IT");
-            map.put("title", "Conferma email");
-            map.put("confermaUrl", CLIENT_BASE_URL + "/confirmAccount/" + user.getId() + "/" + otp);
-            map.put("nomeProprietario", user.getName() + " " + user.getSurname());
-            EmailRequest emailRequest = new EmailRequest(user.getEmail(), "Conferma email", "");
-            String response = emailService.sendEmail(emailRequest, user.getRole().equals(ROLE_ADMIN) ? "AdminRegisterConfirm" : "WaiterRegisterConfirm", map);
-            if (!response.equals("SUCCESS"))
-                ErrorLog.logger.warn("Errore invio email");
-
-        }catch (Exception e){
-            ErrorLog.logger.error("Errore invio email ", e);
+        if (!confirmationEmails.send(user)) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, ConfirmationEmailService.NOT_SENT);
         }
-
         return true;
     }
 

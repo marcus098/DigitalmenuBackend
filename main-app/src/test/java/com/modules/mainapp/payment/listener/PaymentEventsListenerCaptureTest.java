@@ -3,6 +3,7 @@ package com.modules.mainapp.payment.listener;
 import com.modules.common.model.enums.ComandStatus;
 import com.modules.mainapp.payment.PaymentAuthorizationVoidedEvent;
 import com.modules.mainapp.payment.PaymentCompletedEvent;
+import com.modules.mainapp.payment.service.CancellationRefunds;
 import com.modules.mainapp.payment.service.PaymentService;
 import com.modules.ordermodule.event.ComandStatusChangedEvent;
 import com.modules.ordermodule.kafka.OrderUpdateProducer;
@@ -39,7 +40,8 @@ class PaymentEventsListenerCaptureTest {
         comands = mock(MongoComandRepository.class);
         kafka = mock(OrderUpdateProducer.class);
         payments = mock(PaymentService.class);
-        listener = new PaymentEventsListener(mongo, comands, kafka, payments, mock(OrderComandService.class));
+        listener = new PaymentEventsListener(mongo, comands, kafka, payments, mock(OrderComandService.class),
+                mock(CancellationRefunds.class));
         ComandJpa c = new ComandJpa();
         c.setId("cmd_1");
         c.setIdAgency(7L);

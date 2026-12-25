@@ -89,6 +89,27 @@ public class SumUpGateway {
         send(creds.apiKey(), "POST", "/v0.1/me/refund/" + seg(transactionId), body);
     }
 
+    /**
+     * GET /v2.1/merchants/{merchant_code}/transactions?id=...: centesimi già restituiti al cliente (eventi REFUND non
+     * falliti; senza eventi, l'intero importo se la transazione è REFUNDED).
+     */
+    public long refundedCents(SumUpCredentials creds, String transactionId) throws SumUpException {
+        return parseRefundedCents(send(creds.apiKey(), "GET", "/v2.1/merchants/" + seg(creds.merchantCode())
+                + "/transactions?id=" + seg(transactionId), null));
+    }
+
+    static long parseRefundedCents(JsonNode n) {
+        long total = 0;
+        for (JsonNode e : n.path("events")) {
+            if ("REFUND".equalsIgnoreCase(text(e, "type")) && !"FAILED".equalsIgnoreCase(text(e, "status"))
+                    && e.hasNonNull("amount")) total += toCents(e.get("amount").decimalValue().abs());
+        }
+        if (total == 0 && "REFUNDED".equalsIgnoreCase(text(n, "status")) && n.hasNonNull("amount")) {
+            total = toCents(n.get("amount").decimalValue());
+        }
+        return total;
+    }
+
     private static String seg(String s) {
         return UriUtils.encodePathSegment(s, StandardCharsets.UTF_8);
     }

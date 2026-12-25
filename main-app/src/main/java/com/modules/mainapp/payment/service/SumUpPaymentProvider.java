@@ -208,21 +208,52 @@ public class SumUpPaymentProvider implements OnlinePaymentProvider {
 
     /** Ordine rifiutato/scaduto già addebitato: rimborso totale, poi REFUNDED (+ PaymentRefundedEvent). */
     private boolean refundUpfront(PaymentJpa p) {
+        try {
+            refundRemaining(p, 1);
+            return true;
+        } catch (RuntimeException e) {
+            ErrorLog.logger.error("SumUp: RIMBORSO FALLITO del pagamento {} (checkout {}, comanda {}): "
+                            + "rimborsare manualmente dalla dashboard SumUp. Causa: {}",
+                    p.getId(), p.getSumupCheckoutId(), p.getComandId(), e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * SumUp non ha chiavi di idempotenza: dopo un rifiuto si guarda la transazione, perché un tentativo precedente
+     * (o un rimborso fatto dalla dashboard SumUp, che non viene notificato) può essere andato a buon fine.
+     */
+    @Override
+    public void refundRemaining(PaymentJpa p, int attempt) {
         long already = p.getRefundedCents() != null ? p.getRefundedCents() : 0;
         long remaining = p.getAmountCents() - already;
-        try {
-            if (remaining > 0) {
-                SumUpCredentials creds = accounts.sumupCredentials(p.getIdAgency())
-                        .orElseThrow(() -> new IllegalStateException("credenziali SumUp del locale assenti"));
-                sumup.refund(creds, requireTransactionId(p, creds), remaining);
+        if (remaining > 0) {
+            SumUpCredentials creds = accounts.sumupCredentials(p.getIdAgency())
+                    .filter(c -> p.getSumupMerchantCode() == null || p.getSumupMerchantCode().equals(c.merchantCode()))
+                    .orElseThrow(() -> new IllegalStateException(WRONG_ACCOUNT));
+            try {
+                String tx = requireTransactionId(p, creds);
+                try {
+                    sumup.refund(creds, tx, remaining);
+                } catch (SumUpException e) {
+                    long done = e.isTransient() || e.isUnauthorized() ? already : refundedCents(creds, tx, already);
+                    if (done > already && done < p.getAmountCents()) transitions.onRefunded(p, done, false);
+                    if (done < p.getAmountCents()) throw e;
+                }
+            } catch (SumUpException e) {
+                throw new IllegalStateException(e.getMessage(), e);
             }
-            transitions.onRefunded(p, p.getAmountCents(), true);
-            return true;
-        } catch (SumUpException | RuntimeException e) {
-            ErrorLog.logger.error("SumUp: RIMBORSO FALLITO del pagamento {} (checkout {}, comanda {}, {} cent): "
-                            + "rimborsare manualmente dalla dashboard SumUp. Causa: {}",
-                    p.getId(), p.getSumupCheckoutId(), p.getComandId(), remaining, e.getMessage());
-            return false;
+        }
+        transitions.onRefunded(p, p.getAmountCents(), true);
+    }
+
+    /** Quanto risulta già rimborsato su SumUp; se non si riesce a saperlo, quello che sappiamo già. */
+    private long refundedCents(SumUpCredentials creds, String transactionId, long known) {
+        try {
+            return Math.max(known, sumup.refundedCents(creds, transactionId));
+        } catch (SumUpException e) {
+            ErrorLog.logger.warn("SumUp: transazione {} non leggibile dopo un rimborso rifiutato: {}", transactionId, e.getMessage());
+            return known;
         }
     }
 

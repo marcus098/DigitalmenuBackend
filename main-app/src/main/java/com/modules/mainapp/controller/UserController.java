@@ -1,7 +1,9 @@
 package com.modules.mainapp.controller;
 
+import com.modules.authmodule.model.User;
 import com.modules.authmodule.request.*;
 import com.modules.authmodule.service.AuthService;
+import com.modules.authmodule.service.ConfirmationEmailService;
 import com.modules.authmodule.service.UserService;
 import com.modules.common.responses.AuthResponse;
 import com.modules.common.responses.DataResponse;
@@ -29,6 +31,8 @@ public class UserController {
     private AuthService authService;
     @Autowired
     private CredentialEndpointGuard credentialGuard;
+    @Autowired
+    private ConfirmationEmailService confirmationEmails;
 
 
     @GetMapping("/user/check")
@@ -82,10 +86,9 @@ public class UserController {
                 credentialGuard.checkSignup(request, recaptchaToken, CredentialEndpointGuard.ACTION_SIGNUP);
         if (!guard.allowed()) return ResponseEntity.status(guard.status()).body(guard.body());
         try {
-            DataResponse<Boolean> registered = authService.signupAgency(signupAgency, file);
-            return ResponseEntity.status(registered.getData() ? 200 : 400).body(registered.getData());
+            return registered(authService.signupAgency(signupAgency, file));
         } catch (ResponseStatusException e) {
-            return signupRefused(e);
+            return refused(e);
         }
     }
 
@@ -95,15 +98,24 @@ public class UserController {
                 request, signupWaiter.getRecaptchaToken(), CredentialEndpointGuard.ACTION_SIGNUP_STAFF);
         if (!guard.allowed()) return ResponseEntity.status(guard.status()).body(guard.body());
         try {
-            DataResponse<Boolean> registered = authService.signupWaiter(signupWaiter);
-            return ResponseEntity.status(registered.getData() ? 200 : 400).body(registered.getData());
+            return registered(authService.signupWaiter(signupWaiter));
         } catch (ResponseStatusException e) {
-            return signupRefused(e);
+            return refused(e);
         }
     }
 
-    /** Registrazione rifiutata per un motivo che chi si registra può correggere: {message}, mostrato dal sito. */
-    private static ResponseEntity<?> signupRefused(ResponseStatusException e) {
+    /**
+     * Account creato: 200 con {@code true} come sempre, oppure {@code {"emailSent": false}} se l'email di conferma non è
+     * partita (l'account è valido: accedendo si può chiedere un nuovo link). Dati non validi: 400 con {@code false}.
+     */
+    private ResponseEntity<?> registered(User user) {
+        if (user == null) return ResponseEntity.status(400).body(false);
+        if (confirmationEmails.send(user)) return ResponseEntity.ok(true);
+        return ResponseEntity.ok(Map.of("emailSent", false));
+    }
+
+    /** Rifiuto con un motivo che chi si registra può capire: {message}, mostrato dal sito. */
+    private static ResponseEntity<?> refused(ResponseStatusException e) {
         return ResponseEntity.status(e.getStatusCode()).body(Map.of("message", String.valueOf(e.getReason())));
     }
 
@@ -193,7 +205,11 @@ public class UserController {
 
     @GetMapping("/users/resendEmailVerification/{id}/{code}")
     public ResponseEntity<?> resendEmailVerification(@PathVariable("id") long id, @PathVariable("code") String code){
-        return ResponseEntity.ok(new DataResponse<>(userService.resendEmailVerification(id, code)));
+        try {
+            return ResponseEntity.ok(new DataResponse<>(userService.resendEmailVerification(id, code)));
+        } catch (ResponseStatusException e) {
+            return refused(e);
+        }
     }
 
 //@GetMapping("/public/testemail")

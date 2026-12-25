@@ -16,14 +16,21 @@ import com.modules.mainapp.security.CredentialEndpointGuard;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
+import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
@@ -39,6 +46,7 @@ class SignupTest {
     private final FileUtils files = mock(FileUtils.class);
     private final StyleUtils styles = mock(StyleUtils.class);
     private final EmailService emails = mock(EmailService.class);
+    private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private UserController controller;
 
     @BeforeEach
@@ -50,7 +58,6 @@ class SignupTest {
         ReflectionTestUtils.setField(service, "utilities", utilities);
         ReflectionTestUtils.setField(service, "fileUtils", files);
         ReflectionTestUtils.setField(service, "styleUtils", styles);
-        ReflectionTestUtils.setField(service, "emailService", emails);
         when(emails.sendEmail(any(), any(), any())).thenReturn("SUCCESS");
         when(agencies.save(any())).thenAnswer(i -> { AgencyJpa a = i.getArgument(0); a.setId(7L); return a; });
         when(users.save(any())).thenAnswer(i -> { User u = i.getArgument(0); u.setId(100L); return u; });
@@ -58,8 +65,20 @@ class SignupTest {
         CredentialEndpointGuard guard = mock(CredentialEndpointGuard.class, RETURNS_DEEP_STUBS);
         when(guard.checkSignup(any(), any(), any()).allowed()).thenReturn(true);
         controller = new UserController();
-        ReflectionTestUtils.setField(controller, "authService", service);
+        // con le transazioni vere di @Transactional: si vede quando si chiudono
+        when(transactions.getTransaction(any())).thenAnswer(i -> new SimpleTransactionStatus());
+        ProxyFactory proxy = new ProxyFactory(service);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        ReflectionTestUtils.setField(controller, "authService", proxy.getProxy());
         ReflectionTestUtils.setField(controller, "credentialGuard", guard);
+        ConfirmationEmailService confirmation = new ConfirmationEmailService(emails, "https://app.example.com", 1);
+        ReflectionTestUtils.setField(controller, "confirmationEmails", confirmation);
+        UserService userService = new UserService(mock(PasswordEncoder.class));
+        ReflectionTestUtils.setField(userService, "userRepository", users);
+        ReflectionTestUtils.setField(userService, "utilities", utilities);
+        ReflectionTestUtils.setField(userService, "confirmationEmails", confirmation);
+        ReflectionTestUtils.setField(controller, "userService", userService);
     }
 
     private static final MockMultipartFile LOGO = new MockMultipartFile("file", "logo.png", "image/png", new byte[]{1});
@@ -158,5 +177,75 @@ class SignupTest {
 
         assertRefused(409, AuthService.EMAIL_TAKEN, controller.signupAgency(s, new MockHttpServletRequest()));
         verify(users, never()).save(any());
+    }
+
+    // ── Email di conferma ────────────────────────────────────────────────────
+
+    private ResponseEntity<?> signupStaff() {
+        AgencyJpa agency = new AgencyJpa("Pizzeria", "pizzeria", "invito", "titolari");
+        agency.setId(7L);
+        when(agencies.findByIdAndDeleted(7L, false)).thenReturn(Optional.of(agency));
+        SignupWaiter s = new SignupWaiter();
+        s.setIdAgency(7L);
+        s.setCode("invito");
+        s.setFirstName("Luca");
+        s.setLastName("Bianchi");
+        s.setEmail("luca@example.com");
+        s.setPassword("Password#1");
+        return controller.signupAgency(s, new MockHttpServletRequest());
+    }
+
+    private static void assertCreated(Object body, ResponseEntity<?> r) {
+        assertEquals(200, r.getStatusCode().value());
+        assertEquals(body, r.getBody());
+    }
+
+    @Test
+    void emailPartita_rispondeComeSempre_eATransazioneChiusa() {
+        assertCreated(true, signup("Pizzeria Anna", null));
+
+        InOrder order = inOrder(transactions, emails);
+        order.verify(transactions).commit(any());
+        order.verify(emails).sendEmail(argThat(e -> "anna@example.com".equals(e.getTo())), eq("AdminRegisterConfirm"),
+                argThat(v -> "https://app.example.com/confirmAccount/100/codice".equals(v.get("confermaUrl"))));
+
+        assertCreated(true, signupStaff());
+        verify(emails).sendEmail(any(), eq("WaiterRegisterConfirm"), any());
+    }
+
+    @Test
+    void emailNonPartita_lAccountRestaMaChiSiRegistraLoSa() {
+        when(emails.sendEmail(any(), any(), any())).thenReturn("Errore invio email");
+        assertCreated(Map.of("emailSent", false), signup("Pizzeria Anna", null));
+        assertCreated(Map.of("emailSent", false), signupStaff());
+
+        when(emails.sendEmail(any(), any(), any())).thenThrow(new IllegalStateException("boom"));
+        assertCreated(Map.of("emailSent", false), signup("Pizzeria Anna", null));
+        verify(users, times(3)).save(any());
+        verify(transactions, times(3)).commit(any());
+        verify(transactions, never()).rollback(any());
+    }
+
+    /** Il server di posta non risponde: chi si registra non aspetta all'infinito. */
+    @Test
+    void postaFerma_siAspettaPoco() {
+        when(emails.sendEmail(any(), any(), any())).thenAnswer(i -> { Thread.sleep(60_000); return "SUCCESS"; });
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                assertCreated(Map.of("emailSent", false), signup("Pizzeria Anna", null)));
+    }
+
+    @Test
+    void nuovoLink_diceSeNonEPartito() {
+        User user = new User();
+        user.setId(100L);
+        user.setRole("ROLE_WAITER");
+        user.setEmail("luca@example.com");
+        when(users.findByIdAndGeneralOtpAndEmailConfirmedAndDeleted(100L, "x", false, false)).thenReturn(Optional.of(user));
+
+        assertEquals(200, controller.resendEmailVerification(100L, "x").getStatusCode().value());
+        verify(emails).sendEmail(any(), eq("WaiterRegisterConfirm"), any());
+
+        when(emails.sendEmail(any(), any(), any())).thenReturn("Errore invio email");
+        assertRefused(503, ConfirmationEmailService.NOT_SENT, controller.resendEmailVerification(100L, "x"));
     }
 }

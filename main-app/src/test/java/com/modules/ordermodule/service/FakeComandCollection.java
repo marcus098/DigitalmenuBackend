@@ -1,6 +1,7 @@
 package com.modules.ordermodule.service;
 
 import com.modules.common.model.ComandCheckout;
+import com.modules.common.model.ComandHistoryEntry;
 import com.modules.common.model.enums.ComandStatus;
 import com.modules.common.model.enums.ComandWaiterType;
 import com.modules.ordermodule.model.ComandJpa;
@@ -22,7 +23,7 @@ import static org.mockito.Mockito.*;
 
 /**
  * Collezione "comand" finta con una sola comanda: valuta DAVVERO le condizioni degli update (uguaglianza, $ne, $in,
- * $exists, $gte, $lte) e applica $set, uno alla volta come fa Mongo. Serve a provare i "confronta e cambia" senza database.
+ * $exists, $gte, $lte) e applica $set e $unset, uno alla volta come fa Mongo. Serve a provare i "confronta e cambia" senza database.
  */
 public class FakeComandCollection {
 
@@ -55,6 +56,7 @@ public class FakeComandCollection {
     private synchronized UpdateResult update(Document query, Document update) {
         if (!matches(query)) return UpdateResult.acknowledged(0, 0L, null);
         if (update.get("$set") instanceof Document set) doc.putAll(set);
+        if (update.get("$unset") instanceof Document unset) unset.keySet().forEach(doc::remove);
         return UpdateResult.acknowledged(1, 1L, null);
     }
 
@@ -75,6 +77,7 @@ public class FakeComandCollection {
     }
 
     /** Copia della comanda com'è ora (come una lettura dal database: non cambia con gli update successivi). */
+    @SuppressWarnings("unchecked")
     public synchronized ComandJpa read() {
         ComandJpa c = new ComandJpa();
         c.setId((String) doc.get("_id"));
@@ -89,6 +92,10 @@ public class FakeComandCollection {
         c.setAuthorizationCanceled((Boolean) doc.get("authorizationCanceled"));
         c.setRefunded((Boolean) doc.get("refunded"));
         c.setCheckout((ComandCheckout) doc.get("checkout"));
+        c.setRefundOnCancel((Boolean) doc.get("refundOnCancel"));
+        c.setRefundRequested((Boolean) doc.get("refundRequested"));
+        c.setRefundFailed((Boolean) doc.get("refundFailed"));
+        c.setHistory((List<ComandHistoryEntry>) doc.get("history"));
         return c;
     }
 }

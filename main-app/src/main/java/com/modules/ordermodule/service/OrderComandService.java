@@ -46,11 +46,13 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -780,9 +782,12 @@ public class OrderComandService {
                 return CompletableFuture.completedFuture(409);
             }
 
+            // Ordine già completato o conto chiuso: annullandolo i soldi non tornano da soli, il rimborso resta a mano
+            Consumer<Update> extra = comandStatus == ComandStatus.DELETED && wasServed(comandFromWaiterJpa)
+                    ? u -> u.set(ComandStatusUpdater.REFUND_ON_CANCEL, false) : null;
             // Update condizionale (solo status + updatedAt): non sovrascrive paid/paymentIntentId scritti dal webhook
             if (!statusUpdater.compareAndSet(idComand, idAgency, List.of(oldStatus), comandStatus,
-                    ComandHistory.with(ComandHistoryEntry.status(actor, oldStatus, comandStatus), null))) {
+                    ComandHistory.with(ComandHistoryEntry.status(actor, oldStatus, comandStatus), extra))) {
                 return CompletableFuture.completedFuture(409);
             }
 
@@ -815,6 +820,12 @@ public class OrderComandService {
         }
 
         return CompletableFuture.completedFuture(200);
+    }
+
+    /** Completato (anche se poi riaperto) o con il conto chiuso in cassa. */
+    static boolean wasServed(Comand c) {
+        return c.getStatus() == ComandStatus.COMPLETED || c.getCheckout() != null
+                || c.getHistory().stream().anyMatch(h -> h.getTo() == ComandStatus.COMPLETED);
     }
 
     /**

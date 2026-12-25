@@ -32,6 +32,8 @@ import static com.modules.mainapp.payment.service.PaymentService.STATUS_PENDING;
 public class StripePaymentProvider implements OnlinePaymentProvider {
 
     public static final String WRONG_ACCOUNT = "Rimborso da effettuare dalla dashboard Stripe dell'account originale";
+    /** Codice con cui Stripe rifiuta il rimborso di un addebito già restituito per intero. */
+    private static final String ALREADY_REFUNDED = "charge_already_refunded";
 
     private final StripeGateway stripe;
     private final PaymentAccountService accounts;
@@ -207,24 +209,49 @@ public class StripePaymentProvider implements OnlinePaymentProvider {
     /** Rimborso semplice sull'account del locale. REFUNDED/PARTIALLY_REFUNDED arrivano dal webhook charge.refunded. */
     @Override
     public Map<String, Object> refund(PaymentJpa p, long amount) {
+        long already = p.getRefundedCents() != null ? p.getRefundedCents() : 0;
+        try {
+            Refund refund = createRefund(p, amount, "refund-" + p.getId() + "-" + already + "-" + amount);
+            return Map.of("refundId", refund.getId(), "status", String.valueOf(refund.getStatus()), "amountCents", amount);
+        } catch (StripeException e) {
+            ErrorLog.logger.error("Stripe: errore rimborso pagamento {}: {}", p.getId(), e.getMessage());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Errore Stripe: " + e.getMessage());
+        }
+    }
+
+    private Refund createRefund(PaymentJpa p, long amount, String idempotencyKey) throws StripeException {
         StripeCredentials creds = accounts.stripeCredentials(p.getIdAgency())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.CONFLICT, WRONG_ACCOUNT));
         if (otherAccount(p, creds)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, WRONG_ACCOUNT);
         }
-        long already = p.getRefundedCents() != null ? p.getRefundedCents() : 0;
         RefundCreateParams params = RefundCreateParams.builder()
                 .setPaymentIntent(p.getStripePaymentIntentId())
                 .setAmount(amount)
                 .putMetadata("paymentId", String.valueOf(p.getId()))
                 .putMetadata("comandId", p.getComandId() != null ? p.getComandId() : "")
                 .build();
-        try {
-            Refund refund = stripe.createRefund(creds, params, "refund-" + p.getId() + "-" + already + "-" + amount);
-            return Map.of("refundId", refund.getId(), "status", String.valueOf(refund.getStatus()), "amountCents", amount);
-        } catch (StripeException e) {
-            ErrorLog.logger.error("Stripe: errore rimborso pagamento {}: {}", p.getId(), e.getMessage());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Errore Stripe: " + e.getMessage());
+        return stripe.createRefund(creds, params, idempotencyKey);
+    }
+
+    /**
+     * Una chiave di idempotenza per tentativo: con la stessa Stripe ripeterebbe per 24 ore il primo rifiuto (es. saldo
+     * insufficiente). REFUNDED si registra subito, senza aspettare charge.refunded.
+     */
+    @Override
+    public void refundRemaining(PaymentJpa p, int attempt) {
+        long already = p.getRefundedCents() != null ? p.getRefundedCents() : 0;
+        long remaining = p.getAmountCents() - already;
+        if (remaining > 0) {
+            try {
+                Refund refund = createRefund(p, remaining, "refund-cancel-" + p.getId() + "-" + attempt);
+                if ("failed".equals(refund.getStatus()) || "canceled".equals(refund.getStatus())) {
+                    throw new IllegalStateException("Stripe: rimborso " + refund.getId() + " in stato " + refund.getStatus());
+                }
+            } catch (StripeException e) {
+                if (!ALREADY_REFUNDED.equals(e.getCode())) throw new IllegalStateException("Stripe: " + e.getMessage(), e);
+            }
         }
+        transitions.onRefunded(p, p.getAmountCents(), true);
     }
 }

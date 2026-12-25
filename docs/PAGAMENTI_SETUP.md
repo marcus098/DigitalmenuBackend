@@ -61,7 +61,7 @@ seguono lo stesso principio per spendere il meno possibile in commissioni:
 | Ordine eliminato / "Annulla pagamento" prima dell'incasso | autorizzazione **annullata**, il cliente non viene addebitato | **nessuna** |
 | Ordine messo **In preparazione** o **Completato** (anche chiudendo il conto in Cassa) | **incasso** (capture) | quella normale |
 | Lo stato non viene mai aggiornato | il job incassa comunque dopo **12 ore** (l'autorizzazione carta online vale 7 giorni) | quella normale |
-| Annullamento dopo l'incasso | **rimborso** (totale o parziale) | la commissione del pagamento **non viene restituita** |
+| Ordine eliminato o rifiutato dopo l'incasso | **rimborso automatico** di tutto il residuo (vedi sotto) | la commissione del pagamento **non viene restituita** |
 
 I metodi che non supportano l'incasso separato restano a incasso immediato (annullare = rimborso). Se
 un'autorizzazione scade o viene annullata con l'ordine ancora attivo, l'ordine non risulta più pagato online
@@ -70,6 +70,14 @@ un'autorizzazione scade o viene annullata con l'ordine ancora attivo, l'ordine n
 Azioni dello staff (titolare): nel **dettaglio ordine** e nello **Storico della Cassa** compaiono
 **Annulla pagamento** (pagamento autorizzato, non incassato: gratis) e **Rimborsa** (pagamento incassato: la
 commissione non torna), con una conferma che lo spiega.
+
+**Rimborso automatico.** Se un ordine già incassato viene eliminato o rifiutato, da una persona o da un job, il cliente
+riavrà da solo quello che ha pagato, con Stripe e con SumUp. Vale anche se il pagamento arriva quando l'ordine è già
+eliminato e anche se il locale è sospeso. **Non vale** per gli ordini completati o con il conto chiuso in Cassa: lì
+si usa **Rimborsa**. Se il provider rifiuta (di solito per saldo insufficiente) l'ordine resta eliminato e si
+riprova fino a 10 volte in circa tre giorni; intanto il pagamento ha `refundRequested: true`. Finiti i tentativi si
+aggiunge `refundFailed: true`, il log scrive `RIMBORSO NON RIUSCITO` e il rimborso va fatto a mano, dalla Cassa o dalla
+dashboard del provider. Il motivo è nella colonna `payments.refund_error`.
 
 Rimborsi: I pagamenti fatti con un account Stripe diverso da quello attualmente collegato
 (es. dopo un cambio account) si rimborsano dalla dashboard Stripe di quell'account.
@@ -93,8 +101,7 @@ notifica viene passato da noi a ogni pagamento e lo stato viene sempre riletto d
 
 ⚠️ **SumUp non supporta la pre-autorizzazione.** Per gli ordini asporto "su richiesta" con prepagamento il
 cliente viene **addebitato subito**; se rifiuti l'ordine (o non rispondi entro la scadenza) l'importo viene
-**rimborsato automaticamente** per intero. Se un rimborso automatico fallisce, l'errore viene registrato nei log
-del server e il rimborso va fatto a mano dalla dashboard SumUp.
+**rimborsato automaticamente** per intero, con gli stessi tentativi descritti sopra.
 
 Per lo stesso motivo con SumUp **non esiste "Annulla pagamento"**: ogni pagamento online è incassato subito e un
 annullamento è sempre un **rimborso** (`POST /v0.1/me/refund/{transaction_id}`). Secondo la documentazione SumUp

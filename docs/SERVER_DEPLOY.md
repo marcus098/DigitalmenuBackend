@@ -365,7 +365,8 @@ tra mezzanotte e le 2. Verifica dopo l'avvio: gli orari in `docker compose logs 
 ## Cose note ancora aperte
 
 - Nessuna migrazione versionata (si usa `ddl-auto=update`): non rinominare colonne a mano.
-- Un pagamento che arriva per un ordine già annullato viene solo loggato (rimborso manuale dalla dashboard del provider).
+- Gli ordini annullati prima dell'aggiornamento con il rimborso automatico (dicembre 2026) non vengono rimborsati da
+  soli: il log scrive `valutare il rimborso` e si fa a mano.
 - Le colonne `agencies.stripe_*` / `application_fee_bps` dell'era Stripe Connect restano nel DB ma non sono più usate.
 - I pagamenti creati con Stripe Connect (prima del passaggio agli account dei locali) si rimborsano dalla dashboard
   Stripe dell'account Connect.

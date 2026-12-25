@@ -8,6 +8,7 @@ import com.modules.mainapp.payment.PaymentAuthorizedEvent;
 import com.modules.mainapp.payment.PaymentCompletedEvent;
 import com.modules.mainapp.payment.PaymentRefundedEvent;
 import com.modules.mainapp.payment.entity.PaymentJpa;
+import com.modules.mainapp.payment.service.CancellationRefunds;
 import com.modules.mainapp.payment.service.PaymentService;
 import com.modules.ordermodule.event.ComandStatusChangedEvent;
 import com.modules.ordermodule.kafka.OrderUpdateProducer;
@@ -60,17 +61,20 @@ public class PaymentEventsListener {
     private final OrderUpdateProducer orderUpdateProducer;
     private final PaymentService paymentService;
     private final OrderComandService orderComandService;
+    private final CancellationRefunds cancellationRefunds;
 
     public PaymentEventsListener(MongoTemplate mongoTemplate,
                                  MongoComandRepository mongoComandRepository,
                                  OrderUpdateProducer orderUpdateProducer,
                                  PaymentService paymentService,
-                                 OrderComandService orderComandService) {
+                                 OrderComandService orderComandService,
+                                 CancellationRefunds cancellationRefunds) {
         this.mongoTemplate = mongoTemplate;
         this.mongoComandRepository = mongoComandRepository;
         this.orderUpdateProducer = orderUpdateProducer;
         this.paymentService = paymentService;
         this.orderComandService = orderComandService;
+        this.cancellationRefunds = cancellationRefunds;
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -94,6 +98,7 @@ public class PaymentEventsListener {
                     .set("paymentIntentId", event.paymentIntentId()), COMAND_COLLECTION).getModifiedCount() > 0) {
                 ErrorLog.logger.info("Comanda {}: autorizzazione incassata ({} cent)", event.comandId(), event.amountCents());
                 mongoComandRepository.findById(event.comandId()).ifPresent(c -> sendPaidEvent(c, true));
+                refundIfCanceled(event);
                 return;
             }
         }
@@ -106,22 +111,29 @@ public class PaymentEventsListener {
         } catch (Exception e) {
             ErrorLog.logger.error("Errore transizione comanda prepagata {}", event.comandId(), e);
         }
+        refundIfCanceled(event);
         if (modified == 0) {
             ErrorLog.logger.info("Comanda {} già marcata pagata o inesistente: nessun aggiornamento", event.comandId());
             return;
         }
 
         mongoComandRepository.findById(event.comandId()).ifPresent(c -> {
-            if (c.getStatus() == ComandStatus.DELETED) {
-                ErrorLog.logger.error("Comanda {} pagata ({} cent, intent {}) ma già annullata: valutare il rimborso",
-                        c.getId(), event.amountCents(), event.paymentIntentId());
-            }
             // Le comande ancora nascoste (AWAIT_PAYMENT) non vanno notificate; se è appena partita la pipeline
             // "creata" il relativo evento Kafka è già stato inviato, questo aggiunge solo il flag paid.
             if (c.getStatus() == ComandStatus.AWAIT_PAYMENT) return;
             sendPaidEvent(c, true);
         });
         if (created) ErrorLog.logger.info("Comanda prepagata {} confermata", event.comandId());
+    }
+
+    /** Incassato quando la comanda era già annullata (es. incasso già partito, o cliente che paga in ritardo). */
+    private void refundIfCanceled(PaymentCompletedEvent event) {
+        boolean canceled = mongoComandRepository.findById(event.comandId())
+                .map(c -> c.getStatus() == ComandStatus.DELETED).orElse(false);
+        if (canceled && !cancellationRefunds.request(event.comandId())) {
+            ErrorLog.logger.error("Comanda {} pagata ({} cent, intent {}) ma già annullata: valutare il rimborso",
+                    event.comandId(), event.amountCents(), event.paymentIntentId());
+        }
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
@@ -175,6 +187,7 @@ public class PaymentEventsListener {
         if (event.comandId() == null || event.comandId().isBlank() || !event.full()) return;
         Comand c = mongoComandRepository.findById(event.comandId()).orElse(null);
         if (c == null) return;
+        if (Boolean.TRUE.equals(c.getRefundRequested())) cancellationRefunds.syncComand(c.getId());
         String registered = c.getPaymentIntentId();
         if (registered != null && !registered.equals(event.paymentRef())) {
             ErrorLog.logger.info("Comanda {}: rimborsato un pagamento diverso da quello registrato, resta com'è", c.getId());

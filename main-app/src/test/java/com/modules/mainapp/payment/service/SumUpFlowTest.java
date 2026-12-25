@@ -151,7 +151,7 @@ class SumUpFlowTest {
         verify(t.sumup).refund(creds, "tx_1", 1500);
         assertEquals(PaymentService.STATUS_REFUNDED, authorized.getStatus());
         assertEquals(1500L, authorized.getRefundedCents());
-        verify(t.repo).save(authorized);
+        verify(t.repo).setRefunded(eq(9L), eq(1500L), eq(PaymentService.STATUS_REFUNDED), any());
         verify(t.publisher).publishEvent(new PaymentRefundedEvent("cmd_1", "7", 1500, true, "co_1"));
     }
 

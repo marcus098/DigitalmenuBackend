@@ -110,7 +110,7 @@ public class PaymentReconciliationJob {
     /** Solo i campi del pagamento: le comande possono avere molte righe. */
     private Map<String, Comand> comandsOf(List<PaymentJpa> payments) {
         Query q = new Query(Criteria.where("_id").in(payments.stream().map(PaymentJpa::getComandId).distinct().toList()));
-        q.fields().include("status", "paid", "paymentAuthorized", "paymentIntentId", "refunded");
+        q.fields().include("status", "paid", "paymentAuthorized", "paymentIntentId", "refunded", "refundOnCancel");
         Map<String, Comand> byId = new HashMap<>();
         for (Comand c : mongoTemplate.find(q, ComandJpa.class, ComandStatusUpdater.COLLECTION)) byId.put(c.getId(), c);
         return byId;
@@ -121,10 +121,14 @@ public class PaymentReconciliationJob {
         boolean paid = Boolean.TRUE.equals(c.getPaid());
         boolean authorized = Boolean.TRUE.equals(c.getPaymentAuthorized());
         boolean registered = c.getPaymentIntentId() != null && Objects.equals(c.getPaymentIntentId(), p.externalRef());
+        // Annullata dopo l'incasso, ma il rimborso non è stato chiesto (il server si è fermato in quel momento)
+        boolean refundNotRequested = c.getStatus() == ComandStatus.DELETED && Boolean.TRUE.equals(c.getRefundOnCancel())
+                && p.getRefundRequestedAt() == null;
         return switch (p.getStatus()) {
             case STATUS_COMPLETED, STATUS_PARTIALLY_REFUNDED ->
-                    !paid || c.getStatus() == ComandStatus.AWAIT_PAYMENT || (registered && authorized);
-            case STATUS_AUTHORIZED -> !registered || !(paid || authorized);
+                    !paid || c.getStatus() == ComandStatus.AWAIT_PAYMENT || (registered && authorized) || refundNotRequested;
+            case STATUS_AUTHORIZED -> !registered || !(paid || authorized)
+                    || (refundNotRequested && Boolean.TRUE.equals(p.getCapturedUpfront()));
             case STATUS_REFUNDED -> registered && (paid || !Boolean.TRUE.equals(c.getRefunded()));
             case STATUS_CANCELED -> registered && paid && authorized;
             default -> false;

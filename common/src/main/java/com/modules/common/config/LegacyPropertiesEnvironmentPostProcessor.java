@@ -64,6 +64,12 @@ public class LegacyPropertiesEnvironmentPostProcessor implements EnvironmentPost
         // la sua e la restituisce subito. Regge perché nessuna entità ha relazioni lette dopo (LazyRelationsTest).
         props.put("spring.jpa.open-in-view", "false");
 
+        // ---- Posta ----
+        // Di suo JavaMail aspetta per sempre un server di posta che non risponde
+        props.put("spring.mail.properties.mail.smtp.connectiontimeout", "5000");
+        props.put("spring.mail.properties.mail.smtp.timeout", "10000");
+        props.put("spring.mail.properties.mail.smtp.writetimeout", "10000");
+
         // ---- JWT (axiom-auth-starter): token identici a quelli emessi prima della migrazione ----
         // Stessa chiave (jwt.application.key, letta già dallo starter), firma sempre HS256 anche con chiavi da 64 byte,
         // nessun claim aggiuntivo ("roles", "role", "tv"): i claim li decide JwtService (sub=username, email, id, imp...).

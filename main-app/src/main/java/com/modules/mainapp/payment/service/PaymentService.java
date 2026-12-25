@@ -105,6 +105,9 @@ public class PaymentService implements ComandPaymentOperations {
     private PaymentTransitions transitions;
 
     @Autowired
+    private CancellationRefunds cancellationRefunds;
+
+    @Autowired
     private StripeGateway stripe;
 
     @Autowired
@@ -230,8 +233,12 @@ public class PaymentService implements ComandPaymentOperations {
         }
     }
 
-    /** Comanda eliminata: annulla i pagamenti ancora aperti o autorizzati (best effort, errori solo loggati). */
+    /**
+     * Comanda eliminata: chiede il rimborso di ciò che è già stato incassato e annulla i pagamenti ancora aperti o
+     * autorizzati (best effort, errori solo loggati).
+     */
     public void cancelOpenIntentsForComand(String comandId) {
+        cancellationRefunds.request(comandId);
         if (!cancelOpenIntents(comandId)) {
             ErrorLog.logger.warn("Comanda {} eliminata ma un pagamento non è annullabile/rimborsabile (forse già pagato)", comandId);
         }
@@ -272,6 +279,7 @@ public class PaymentService implements ComandPaymentOperations {
         if (comandId == null) return true;
         boolean all = true;
         for (PaymentJpa p : paymentRepository.findByComandIdAndStatusInOrderByCreatedAtDesc(comandId, statuses)) {
+            if (p.isRefundRequested()) continue; // già addebitato: se ne occupa CancellationRefunds
             try {
                 if (!providerOf(p).cancel(p)) all = false;
             } catch (RuntimeException e) {
@@ -417,6 +425,7 @@ public class PaymentService implements ComandPaymentOperations {
         int count = 0;
         for (PaymentJpa p : paymentRepository.findTop200ByStatusAndUpdatedAtLessThanEqualOrderByUpdatedAtAsc(
                 STATUS_AUTHORIZED, now.minus(AUTO_CAPTURE_AFTER))) {
+            if (p.isRefundRequested()) continue; // se ne occupa CancellationRefunds
             try {
                 Optional<Comand> c = p.getComandId() != null ? mongoComandRepository.findById(p.getComandId()) : Optional.empty();
                 if (c.isPresent() && ComandFlowRules.isWaitingStatus(c.get().getStatus())) continue;
@@ -487,7 +496,9 @@ public class PaymentService implements ComandPaymentOperations {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Pagamento non ancora incassato: usa Annulla pagamento (nessuna commissione)");
         }
-        if (!STATUS_COMPLETED.equals(p.getStatus()) && !STATUS_PARTIALLY_REFUNDED.equals(p.getStatus())) {
+        // SumUp, ordine su richiesta rifiutato: già addebitato, si può rimborsare a mano se quello automatico non riesce
+        boolean upfrontToReturn = STATUS_AUTHORIZED.equals(p.getStatus()) && p.isRefundRequested();
+        if (!STATUS_COMPLETED.equals(p.getStatus()) && !STATUS_PARTIALLY_REFUNDED.equals(p.getStatus()) && !upfrontToReturn) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Solo i pagamenti completati possono essere rimborsati");
         }
         long already = p.getRefundedCents() != null ? p.getRefundedCents() : 0;

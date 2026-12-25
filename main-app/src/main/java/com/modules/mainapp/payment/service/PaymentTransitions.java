@@ -120,7 +120,11 @@ public class PaymentTransitions {
         p.setRefundedCents(total);
         boolean full = total >= p.getAmountCents() || providerSaysFull;
         p.setStatus(full ? STATUS_REFUNDED : STATUS_PARTIALLY_REFUNDED);
-        paymentRepository.save(p);
+        // Mai il salvataggio di tutta la riga: cancellerebbe un rimborso chiesto mentre arrivava la notifica
+        if (paymentRepository.setRefunded(p.getId(), total, p.getStatus(), LocalDateTime.now()) == 0) {
+            ErrorLog.logger.info("Pagamento {} ({}): risulta già un rimborso più alto, evento ignorato", p.getId(), p.externalRef());
+            return;
+        }
         if (hasComand(p)) {
             eventPublisher.publishEvent(new PaymentRefundedEvent(
                     p.getComandId(), String.valueOf(p.getIdAgency()), total, full, p.externalRef()));

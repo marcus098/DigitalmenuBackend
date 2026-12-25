@@ -12,9 +12,13 @@ import com.stripe.Stripe;
 import com.stripe.model.Event;
 import com.stripe.net.ApiResource;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /** Wiring di PaymentService con provider reali e gateway/repository mockati (niente Spring/DB/rete). */
 class PaymentTestSupport {
@@ -40,6 +44,15 @@ class PaymentTestSupport {
         ReflectionTestUtils.setField(service, "sumupProvider", sumupProvider);
         ReflectionTestUtils.setField(service, "mongoComandRepository", comands);
         ReflectionTestUtils.setField(service, "comandTotalCalculator", (ComandTotalCalculator) id -> 1500L);
+        ReflectionTestUtils.setField(service, "cancellationRefunds", mock(CancellationRefunds.class));
+        when(repo.setRefunded(anyLong(), anyLong(), any(), any())).thenReturn(1);
+    }
+
+    /** Rimborsi degli ordini annullati veri, sulla collezione delle comande indicata. */
+    CancellationRefunds refunds(MongoTemplate mongo) {
+        CancellationRefunds refunds = new CancellationRefunds(repo, comands, mongo, stripeProvider, sumupProvider, publisher);
+        ReflectionTestUtils.setField(service, "cancellationRefunds", refunds);
+        return refunds;
     }
 
     static Event event(String type, String objectJson) {

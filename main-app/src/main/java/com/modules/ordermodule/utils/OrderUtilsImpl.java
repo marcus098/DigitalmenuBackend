@@ -64,7 +64,8 @@ public class OrderUtilsImpl implements OrderUtils {
     public boolean cancelIfUnpaid(String comandId, long idAgency, ComandStatus from, ComandHistoryEntry history) {
         Query q = new Query(Criteria.where("_id").is(comandId).and("idAgency").is(idAgency).and("status").is(from.name())
                 .and("paid").ne(true).and("paymentAuthorized").ne(true));
-        Update u = new Update().set("status", ComandStatus.DELETED.name()).set("updatedAt", LocalDateTime.now());
+        Update u = new Update().set("status", ComandStatus.DELETED.name()).set("updatedAt", LocalDateTime.now())
+                .set(ComandStatusUpdater.REFUND_ON_CANCEL, true);
         ComandHistory.push(u, history);
         return mongoTemplate.updateFirst(q, u, ComandStatusUpdater.COLLECTION).getModifiedCount() > 0;
     }

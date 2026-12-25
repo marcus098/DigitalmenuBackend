@@ -1,5 +1,6 @@
 package com.modules.common.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.modules.common.model.enums.ComandStatus;
 
 import java.time.LocalDateTime;
@@ -32,6 +33,15 @@ public abstract class Comand {
     private Boolean authorizationCanceled;
     /** Pagamento rimborsato integralmente. */
     private Boolean refunded;
+    /**
+     * Messo al momento dell'annullamento: quello che il cliente ha pagato online (anche se arriva dopo) torna da solo.
+     * Assente negli ordini annullati prima che esistesse questa regola, in quelli completati e nei conti chiusi in cassa.
+     */
+    private Boolean refundOnCancel;
+    /** Rimborso chiesto dall'annullamento e non ancora riuscito. */
+    private Boolean refundRequested;
+    /** Tentativi di rimborso finiti: va fatto a mano. */
+    private Boolean refundFailed;
     /** Chiusura del conto in cassa (null = non ancora chiuso in cassa). */
     private ComandCheckout checkout;
     /** Consegna a domicilio (solo comande HOME create dal canale domicilio o dal cameriere); null altrimenti. */
@@ -87,6 +97,13 @@ public abstract class Comand {
     public void setAuthorizationCanceled(Boolean authorizationCanceled) { this.authorizationCanceled = authorizationCanceled; }
     public Boolean getRefunded() { return refunded; }
     public void setRefunded(Boolean refunded) { this.refunded = refunded; }
+    @JsonIgnore
+    public Boolean getRefundOnCancel() { return refundOnCancel; }
+    public void setRefundOnCancel(Boolean refundOnCancel) { this.refundOnCancel = refundOnCancel; }
+    public Boolean getRefundRequested() { return refundRequested; }
+    public void setRefundRequested(Boolean refundRequested) { this.refundRequested = refundRequested; }
+    public Boolean getRefundFailed() { return refundFailed; }
+    public void setRefundFailed(Boolean refundFailed) { this.refundFailed = refundFailed; }
 
     public Boolean getPaid() {
         return paid;

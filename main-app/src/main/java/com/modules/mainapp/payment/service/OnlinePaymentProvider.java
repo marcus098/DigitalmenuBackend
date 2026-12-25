@@ -43,4 +43,14 @@ public interface OnlinePaymentProvider {
 
     /** Rimborso richiesto dalla dashboard. @return {refundId, status, amountCents} */
     Map<String, Object> refund(PaymentJpa p, long amountCents);
+
+    /**
+     * Rimborsa tutto quello che resta di un pagamento di un ordine annullato. Chiedendo sempre l'intero residuo, due
+     * tentativi non restituiscono mai più del pagato: il provider rifiuta il secondo, e se risulta che i soldi erano già
+     * tornati vale come riuscito.
+     *
+     * @param attempt numero del tentativo (da 1)
+     * @throws RuntimeException non riuscito: il messaggio dice perché
+     */
+    void refundRemaining(PaymentJpa p, int attempt);
 }

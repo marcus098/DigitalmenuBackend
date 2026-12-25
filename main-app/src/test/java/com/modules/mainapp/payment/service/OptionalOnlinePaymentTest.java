@@ -31,7 +31,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,7 +53,7 @@ import static org.mockito.Mockito.*;
 class OptionalOnlinePaymentTest {
 
     private final StripeCredentials creds = new StripeCredentials(7, "sk_test_x", "acct_own");
-    private final List<PaymentJpa> payments = new ArrayList<>();
+    private List<PaymentJpa> payments;
     private PaymentTestSupport t;
     private OrderUpdateProducer kafka;
     private PaymentEventsListener listener;
@@ -75,7 +74,7 @@ class OptionalOnlinePaymentTest {
         when(t.accounts.enabledProvider(7L)).thenReturn(PaymentProvider.STRIPE);
         when(t.stripe.cancelPaymentIntent(any(), any())).thenAnswer(i -> intent(i.getArgument(1), "canceled"));
         when(t.stripe.capturePaymentIntent(any(), any(), any())).thenAnswer(i -> intent(i.getArgument(1), "succeeded"));
-        paymentsTable();
+        payments = new FakePaymentsTable(t.repo).rows;
         doAnswer(i -> { dispatch(i.getArgument(0)); return null; }).when(t.publisher).publishEvent(any(Object.class));
     }
 
@@ -84,36 +83,6 @@ class OptionalOnlinePaymentTest {
         pi.setId(id);
         pi.setStatus(status);
         return pi;
-    }
-
-    /** Tabella payments in memoria: le transizioni condizionali cambiano una riga solo dallo stato di partenza giusto. */
-    private void paymentsTable() {
-        when(t.repo.findByStripePaymentIntentId(any())).thenAnswer(i -> payments.stream()
-                .filter(p -> p.getStripePaymentIntentId().equals(i.getArgument(0))).findFirst());
-        when(t.repo.findByIdAndIdAgency(anyLong(), eq(7L))).thenAnswer(i -> payments.stream()
-                .filter(p -> p.getId() == (Long) i.getArgument(0)).findFirst());
-        when(t.repo.findByComandIdAndStatusInOrderByCreatedAtDesc(eq("cmd_1"), anyCollection())).thenAnswer(i ->
-                payments.reversed().stream().filter(p -> ((Collection<?>) i.getArgument(1)).contains(p.getStatus())).toList());
-        when(t.repo.existsByComandIdAndStatus(eq("cmd_1"), any())).thenAnswer(i ->
-                payments.stream().anyMatch(p -> p.getStatus().equals(i.getArgument(1))));
-        when(t.repo.findTop200ByStatusAndUpdatedAtLessThanEqualOrderByUpdatedAtAsc(any(), any())).thenAnswer(i ->
-                payments.stream().filter(p -> p.getStatus().equals(i.getArgument(0))).toList());
-        when(t.repo.findByStatusInAndUpdatedAtBetweenOrderByUpdatedAtAsc(anyCollection(), any(), any())).thenAnswer(i ->
-                payments.stream().filter(p -> ((Collection<?>) i.getArgument(0)).contains(p.getStatus())
-                        && !p.getUpdatedAt().isBefore(i.getArgument(1)) && !p.getUpdatedAt().isAfter(i.getArgument(2))).toList());
-        when(t.repo.updateStatusIfIn(anyLong(), anyCollection(), any(), any())).thenAnswer(i ->
-                transition(i.getArgument(0), i.getArgument(1), i.getArgument(2)));
-        when(t.repo.authorizeIfIn(anyLong(), anyCollection(), any(), anyBoolean(), any())).thenAnswer(i ->
-                transition(i.getArgument(0), i.getArgument(1), i.getArgument(2)));
-    }
-
-    private int transition(long id, Collection<String> from, String to) {
-        synchronized (payments) {
-            PaymentJpa p = payments.stream().filter(x -> x.getId() == id).findFirst().orElseThrow();
-            if (!from.contains(p.getStatus())) return 0;
-            p.setStatus(to);
-            return 1;
-        }
     }
 
     private void dispatch(Object e) {
@@ -140,7 +109,7 @@ class OptionalOnlinePaymentTest {
         ReflectionTestUtils.setField(orders, "orderUpdateProducer", kafka);
         ReflectionTestUtils.setField(orders, "paymentOperations",
                 new StaticListableBeanFactory(Map.of("payments", t.service)).getBeanProvider(ComandPaymentOperations.class));
-        listener = new PaymentEventsListener(comand.mongo, t.comands, kafka, t.service, orders);
+        listener = new PaymentEventsListener(comand.mongo, t.comands, kafka, t.service, orders, t.refunds(comand.mongo));
         reconciliation = new PaymentReconciliationJob(t.repo, comand.mongo, listener);
     }
 
@@ -217,7 +186,6 @@ class OptionalOnlinePaymentTest {
     void orderAlreadyInProgressOrCompletedIsCapturedImmediately() throws Exception {
         for (ComandStatus s : List.of(ComandStatus.PROGRESS, ComandStatus.COMPLETED)) {
             setUp();
-            payments.clear();
             comandIs(s);
             payment(1, PaymentService.STATUS_PENDING);
 
@@ -342,8 +310,7 @@ class OptionalOnlinePaymentTest {
         for (ComandStatus s : List.of(ComandStatus.AWAIT, ComandStatus.PENDING, ComandStatus.PROGRESS)) {
             for (boolean suspended : List.of(true, false)) {
                 setUp();
-                payments.clear();
-                comandIs(s);
+                    comandIs(s);
                 PaymentJpa p = payment(1, PaymentService.STATUS_AUTHORIZED);
                 comand.set("paid", true).set("paymentAuthorized", true).set("paymentIntentId", "pi_1");
                 EntitlementService entitlements = mock(EntitlementService.class);
@@ -383,7 +350,6 @@ class OptionalOnlinePaymentTest {
     void simultaneousAuthorizationsKeepExactlyOne() throws Exception {
         for (int round = 0; round < 50; round++) {
             setUp();
-            payments.clear();
             comandIs(ComandStatus.PENDING);
             payment(1, PaymentService.STATUS_AUTHORIZED);
             payment(2, PaymentService.STATUS_AUTHORIZED);
@@ -607,7 +573,6 @@ class OptionalOnlinePaymentTest {
     void prepaidOrderIsNotExpiredAndStartsExactlyOnce() throws Exception {
         for (boolean captured : List.of(true, false)) {
             setUp();
-            payments.clear();
             comandIs(ComandStatus.AWAIT_PAYMENT);
             comand.set("createdAt", LocalDateTime.now().minusMinutes(20));
             payment(1, PaymentService.STATUS_PENDING);

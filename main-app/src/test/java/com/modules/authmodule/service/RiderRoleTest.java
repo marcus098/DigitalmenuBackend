@@ -100,7 +100,7 @@ class RiderRoleTest {
 
     @Test
     void signupRiderCreatesDeliveryUser() {
-        assertTrue(service.signupWaiter(signup("ROLE_DELIVERY")).getData());
+        assertNotNull(service.signupWaiter(signup("ROLE_DELIVERY")));
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(saved.capture());
         assertEquals(Constants.ROLE_DELIVERY, saved.getValue().getRole());
@@ -109,14 +109,14 @@ class RiderRoleTest {
 
     @Test
     void signupDefaultsToWaiterAndRejectsOtherRoles() {
-        assertTrue(service.signupWaiter(signup(null)).getData());
+        assertNotNull(service.signupWaiter(signup(null)));
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(saved.capture());
         assertEquals(Constants.ROLE_WAITER, saved.getValue().getRole());
 
         clearInvocations(userRepository);
         for (String bad : List.of("ROLE_ADMIN", "ROLE_SUPERADMIN", "ROLE_USER", "admin")) {
-            assertFalse(service.signupWaiter(signup(bad)).getData(), bad);
+            assertNull(service.signupWaiter(signup(bad)), bad);
         }
         verify(userRepository, never()).save(any());
     }
@@ -124,7 +124,7 @@ class RiderRoleTest {
     @Test
     void secondInvitedStaffGetsDistinctUsername() {
         when(userRepository.findByUsernameAndDeleted("pizzeria1", false)).thenReturn(Optional.of(user(Role.ROLE_WAITER, true, true)));
-        assertTrue(service.signupWaiter(signup("ROLE_DELIVERY")).getData());
+        assertNotNull(service.signupWaiter(signup("ROLE_DELIVERY")));
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).save(saved.capture());
         assertEquals("pizzeria2", saved.getValue().getUsername());
@@ -136,13 +136,13 @@ class RiderRoleTest {
         for (String bad : new String[]{null, "", "1", "123456"}) {
             SignupWaiter s = signup("ROLE_DELIVERY");
             s.setPassword(bad);
-            assertFalse(service.signupWaiter(s).getData(), String.valueOf(bad));
+            assertNull(service.signupWaiter(s), String.valueOf(bad));
         }
         verify(userRepository, never()).save(any());
 
         SignupWaiter ok = signup(null);
         ok.setPassword("1234567");
-        assertTrue(service.signupWaiter(ok).getData());
+        assertNotNull(service.signupWaiter(ok));
         verify(userRepository).save(any());
     }
 
@@ -150,7 +150,7 @@ class RiderRoleTest {
     void signupWithWrongCodeRejected() {
         SignupWaiter s = signup("ROLE_DELIVERY");
         s.setCode("wrong");
-        assertFalse(service.signupWaiter(s).getData());
+        assertNull(service.signupWaiter(s));
         verify(userRepository, never()).save(any());
     }
 

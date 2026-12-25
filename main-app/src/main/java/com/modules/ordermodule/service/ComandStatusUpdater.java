@@ -20,6 +20,8 @@ import java.util.function.Consumer;
 public class ComandStatusUpdater {
 
     public static final String COLLECTION = "comand";
+    /** Vedi {@link com.modules.common.model.Comand#getRefundOnCancel()}. */
+    public static final String REFUND_ON_CANCEL = "refundOnCancel";
 
     private final MongoTemplate mongoTemplate;
 
@@ -29,7 +31,8 @@ public class ComandStatusUpdater {
 
     /**
      * @param idAgency null = nessun vincolo sull'agency (chiamate interne: webhook, job)
-     * @param extra    campi aggiuntivi da impostare nello stesso update (può essere null)
+     * @param extra    campi aggiuntivi da impostare nello stesso update (può essere null). Un annullamento segna da solo
+     *                 {@link #REFUND_ON_CANCEL}: per un ordine già completato o chiuso in cassa lo si toglie qui
      * @return true se la comanda era in uno degli stati {@code from} ed è stata aggiornata
      */
     public boolean compareAndSet(String comandId, Long idAgency, Collection<ComandStatus> from, ComandStatus to,
@@ -39,6 +42,9 @@ public class ComandStatusUpdater {
                 .and("status").in(from.stream().map(Enum::name).toList());
         if (idAgency != null) c = c.and("idAgency").is(idAgency);
         Update u = new Update().set("status", to.name()).set("updatedAt", LocalDateTime.now());
+        // Mai su una comanda già annullata: varrebbe anche per quelle annullate prima della regola
+        if (to == ComandStatus.DELETED && !from.contains(ComandStatus.DELETED)) u.set(REFUND_ON_CANCEL, true);
+        if (to != ComandStatus.DELETED && from.contains(ComandStatus.DELETED)) u.unset(REFUND_ON_CANCEL);
         if (extra != null) extra.accept(u);
         return mongoTemplate.updateFirst(new Query(c), u, COLLECTION).getModifiedCount() > 0;
     }

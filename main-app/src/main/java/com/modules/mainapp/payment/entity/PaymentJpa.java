@@ -6,7 +6,9 @@ import java.time.LocalDateTime;
 
 @Entity
 // Indice per l'elenco pagamenti del locale filtrato per periodo (GET /api/payments?from&to), dal più recente
-@Table(name = "payments", indexes = @Index(name = "idx_payments_agency_created", columnList = "id_agency, created_at"))
+@Table(name = "payments", indexes = {
+        @Index(name = "idx_payments_agency_created", columnList = "id_agency, created_at"),
+        @Index(name = "idx_payments_refund_next", columnList = "refund_next_attempt_at")})
 public class PaymentJpa {
 
     @Id
@@ -75,6 +77,24 @@ public class PaymentJpa {
     @Column(name = "captured_upfront")
     private Boolean capturedUpfront;
 
+    /** Ordine annullato con questo pagamento già incassato: da rimborsare (vedi CancellationRefunds). Una volta sola. */
+    @Column(name = "refund_requested_at")
+    private LocalDateTime refundRequestedAt;
+
+    @Column(name = "refund_attempts")
+    private Integer refundAttempts;
+
+    @Column(name = "refund_next_attempt_at")
+    private LocalDateTime refundNextAttemptAt;
+
+    /** Tentativi finiti: il rimborso va fatto a mano. */
+    @Column(name = "refund_failed_at")
+    private LocalDateTime refundFailedAt;
+
+    /** Motivo dell'ultimo tentativo non riuscito. */
+    @Column(name = "refund_error")
+    private String refundError;
+
     @Column(name = "status", nullable = false)
     private String status = "PENDING";
 
@@ -138,6 +158,26 @@ public class PaymentJpa {
     public void setApprovalRequired(Boolean v) { this.approvalRequired = v; }
     public Boolean getCapturedUpfront() { return capturedUpfront; }
     public void setCapturedUpfront(Boolean v) { this.capturedUpfront = v; }
+    @JsonIgnore
+    public LocalDateTime getRefundRequestedAt() { return refundRequestedAt; }
+    public void setRefundRequestedAt(LocalDateTime v) { this.refundRequestedAt = v; }
+    @JsonIgnore
+    public int getRefundAttempts() { return refundAttempts != null ? refundAttempts : 0; }
+    public void setRefundAttempts(Integer v) { this.refundAttempts = v; }
+    @JsonIgnore
+    public LocalDateTime getRefundNextAttemptAt() { return refundNextAttemptAt; }
+    public void setRefundNextAttemptAt(LocalDateTime v) { this.refundNextAttemptAt = v; }
+    @JsonIgnore
+    public LocalDateTime getRefundFailedAt() { return refundFailedAt; }
+    public void setRefundFailedAt(LocalDateTime v) { this.refundFailedAt = v; }
+    @JsonIgnore
+    public String getRefundError() { return refundError; }
+    public void setRefundError(String v) { this.refundError = v; }
+
+    /** Rimborso chiesto dall'annullamento dell'ordine e non ancora riuscito (letto da sito e app). */
+    public boolean isRefundRequested() { return refundRequestedAt != null && !"REFUNDED".equals(status); }
+    /** I tentativi sono finiti: il rimborso va fatto a mano (letto da sito e app). */
+    public boolean isRefundFailed() { return refundFailedAt != null && isRefundRequested(); }
 
     /** Id del pagamento presso il provider (PaymentIntent Stripe o checkout SumUp). */
     public String externalRef() {

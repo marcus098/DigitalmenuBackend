@@ -12,9 +12,6 @@ import com.modules.authmodule.request.SignupAgency;
 import com.modules.authmodule.request.SignupWaiter;
 import com.modules.common.dto.StyleDto;
 import com.modules.common.dto.UserDto;
-import com.modules.common.email.EmailRequest;
-import com.modules.common.email.EmailService;
-import com.modules.common.email.LanguageEmail;
 import com.modules.common.finders.FileUtils;
 import com.modules.common.finders.StyleUtils;
 import com.modules.common.finders.WaiterUtils;
@@ -58,12 +55,8 @@ public class AuthService {
     @Value("${app.subscription.trial-days:30}")
     private int trialDays;
 
-    @Value("${client.url}")
-    private String CLIENT_BASE_URL;
     @Autowired
     private UserService userService;
-    @Autowired
-    private EmailService emailService;
     @Autowired
     private JwtService jwtService;
     @Autowired
@@ -342,13 +335,15 @@ public class AuthService {
         return sso == null ? jwtService.generateToken(toDto(user)) : jwtService.generateSsoToken(toDto(user), sso);
     }
 
-    /*
-        Devo creare prima l'azienda e dopo l'utente
+    /**
+     * Crea il locale e il suo titolare. L'email di conferma la manda chi chiama, a transazione chiusa
+     * ({@link ConfirmationEmailService}).
+     *
+     * @return il titolare, null se i dati non sono validi
      */
     @Transactional
-    public DataResponse<Boolean> signupAgency(SignupAgency signupAgency, MultipartFile file) {
-        if (!signupAgency.validate())
-            return new DataResponse<>("Dati non validi", false);
+    public User signupAgency(SignupAgency signupAgency, MultipartFile file) {
+        if (!signupAgency.validate()) return null;
         try {
             //verifico che non esista lo stesso localname
             boolean exists = true;
@@ -410,24 +405,8 @@ public class AuthService {
             StyleDto newStyle = logoUrl.isEmpty() ? new StyleDto() : new StyleDto(logoUrl);
             // header della dashboard e vetrina pubblica mostrano il nome del locale, non lo slug
             newStyle.setRestaurantName(displayName);
-            StyleDto styleDto = styleUtils.saveNewStyle(newStyle, user.getIdAgency(), user.getId());
-
-            try {
-                // invio email
-                Map<String, String> map = LanguageEmail.getCodeRegistration("IT");
-                map.put("title", "Conferma email");
-                map.put("confermaUrl", CLIENT_BASE_URL + "/confirmAccount/" + user.getId() + "/" + optEmail);
-                map.put("nomeProprietario", user.getName() + " " + user.getSurname());
-                EmailRequest emailRequest = new EmailRequest(user.getEmail(), "Conferma email", "");
-                String response = emailService.sendEmail(emailRequest, "AdminRegisterConfirm", map);
-                if (!response.equals("SUCCESS"))
-                    ErrorLog.logger.warn("Errore invio email");
-
-                // sms con twilio Todo
-            } catch (Exception e) {
-                ErrorLog.logger.warn("Errore invio email");
-            }
-
+            styleUtils.saveNewStyle(newStyle, user.getIdAgency(), user.getId());
+            return user;
         } catch (ResponseStatusException e) {
             throw e;
         } catch (RuntimeException e) {
@@ -435,7 +414,6 @@ public class AuthService {
             ErrorLog.logger.error("Errore creazione utente azienda ", e);
             throw e;
         }
-        return new DataResponse<>("", true);
     }
 
     static final String RESERVED_NAME = "Questo nome non si può usare per un locale: scegline un altro.";
@@ -468,19 +446,19 @@ public class AuthService {
         return logoUrl == null ? "" : logoUrl;
     }
 
+    /** Come {@link #signupAgency}, per camerieri e rider. @return null se i dati o il link d'invito non sono validi */
     @Transactional
-    public DataResponse<Boolean> signupWaiter(SignupWaiter signupWaiter) {
-        if (!signupWaiter.validate())
-            return new DataResponse<>("Dati non validi", false);
+    public User signupWaiter(SignupWaiter signupWaiter) {
+        if (!signupWaiter.validate()) return null;
         AgencyJpa agencyJpa = agencyRepository.findByIdAndDeleted(signupWaiter.getIdAgency(), false).orElseThrow();
         if (isAgencyBlocked(agencyJpa) || !agencyJpa.getWaitersUrl().equals(signupWaiter.getCode())) {
-            return new DataResponse<>(false);
+            return null;
         }
         Role role = invitedRole(signupWaiter.getRole());
         if (role == null) {
             // nessun altro ruolo (es. ROLE_ADMIN) ottenibile dal link d'invito dei camerieri
             ErrorLog.logger.warn("signupWaiter: ruolo non ammesso '{}' per agency {}", signupWaiter.getRole(), agencyJpa.getId());
-            return new DataResponse<>(false);
+            return null;
         }
         requireFreeEmail(signupWaiter.getEmail());
         String localname = uniqueStaffUsername(agencyJpa.getName());
@@ -501,29 +479,11 @@ public class AuthService {
                 optPhone,
                 false
         );
-        user = saveNewUser(user);
-
         // todo ho tolto per valutare la possibilita di togliere il modulo dei waiter
         // todo gestisco tanto le conferme nella tabella users al momento
 //        waiterUtils.saveNew(user.getId(), user.getIdAgency(), optEmail);
 
-        try {
-            // invio email
-            Map<String, String> map = LanguageEmail.getCodeRegistration("IT");
-            map.put("title", "Conferma email");
-            map.put("confermaUrl", CLIENT_BASE_URL + "/confirmAccount/" + user.getId() + "/" + optEmail);
-            map.put("nomeProprietario", user.getName() + " " + user.getSurname());
-            EmailRequest emailRequest = new EmailRequest(user.getEmail(), "Conferma email", "");
-            String response = emailService.sendEmail(emailRequest, "WaiterRegisterConfirm", map);
-            if (!response.equals("SUCCESS"))
-                ErrorLog.logger.warn("Errore invio email");
-
-            // sms con twilio Todo
-        } catch (Exception e) {
-            ErrorLog.logger.warn("Errore invio email");
-        }
-
-        return new DataResponse<>(true);
+        return saveNewUser(user);
     }
 
     public boolean signupOtherAdmin(SignupAdmin signupAdmin) {
